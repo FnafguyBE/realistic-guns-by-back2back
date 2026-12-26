@@ -18,6 +18,11 @@ Requires VISE: https://github.com/letilav0/VISE/releases/latest
 - `real_guns.luau`: weapon names
 - `real_guns_sound.luau`: gun sounds and the sound menu
 
+## Version 11.16
+
+- Silenced guns no longer stop so suddenly: outside the shot dies away slowly, indoors it is shorter
+- The installer tells you when a new version is out
+
 ## Version 11.15
 
 - Fixed: LB + RB no longer opens a menu, so you can change the weapon wheel page again

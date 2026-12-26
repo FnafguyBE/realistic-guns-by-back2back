@@ -1,10 +1,10 @@
--- Real Guns v11.15, sound part: real gun sounds that change with distance.
+-- Real Guns v11.16, sound part: real gun sounds that change with distance.
 -- Tested with VODKA (GTA VI 1.0.2.1), should work on any port that has VISE. Offline story mode. The names are in real_guns.luau.
 --
 -- Close by you hear the close recording, far away the far one, in between a mix.
 -- End : the menu Guns Sound by Back2Back.
 
-local VERSION = "11.15"
+local VERSION = "11.16"
 local SHOW_LABEL = true -- small text at the bottom left, false hides it
 local VOLUME = 1.0 -- everything together, 0 to 2
 local GUNS = 0.72 -- only the gunshots, not the echo, silenced guns or explosions
@@ -404,6 +404,14 @@ local SECONDS = {
     demp_close = 0.75,
     demak_close = 0.95,
     dems_close = 1.35,
+    demp_lang = 2.25,
+    demak_lang = 2.25,
+    dems_lang = 2.25,
+    dem_rol = 2.25,
+    demp_binnen = 1.15,
+    demak_binnen = 1.15,
+    dems_binnen = 1.15,
+    demb_rol = 1.15,
     p90x_dist = 0.7,
     p90x_far = 2.25,
     blast_near = 2.75,
@@ -947,7 +955,7 @@ local function late_rolls()
                 if r.importance == 2 then
                     others_roll.at, others_roll.loud = clock, r.loud
                 end
-                play(pick(r.name .. (if r.room then r.room .. "r" else "_rol"), 2), r.x, r.y, r.z, r.loud, 60, HEAR_FAR, r.importance)
+                play(pick(r.name .. (if r.room then r.room .. "r" else "_rol"), 2), r.x, r.y, r.z, r.loud, r.near or 60, r.far or HEAR_FAR, r.importance)
                 once("roll", "echo after fast fire: " .. tostring(last_played))
             end
         end
@@ -976,7 +984,24 @@ local function shot(ped, weapon, other)
             if kind == "demak" then
                 add_echo(ped, weapon, sx, sy, sz, 0.3) -- a soft echo, as with the pistols
             end
-            play(pick(kind .. "_close", 4), sx, sy, sz + 0.5, VOLUME * SIL_VOLUME[kind] * (0.94 + 0.12 * math.random()), 12, 120, if other then 3 else 5)
+            -- A single shot dies away slowly. In fast fire the shots are short, and only the last one rolls on.
+            local quick = clock - (last_shot[ped] or -9) < RAPID or busy(if other then BUSY_OTHERS else BUSY_OWN)
+            last_shot[ped] = clock
+            -- Indoors there is less to roll on than outside.
+            local inside = menu.where == "inside"
+            if other and menu.where ~= nil then
+                local d = math.sqrt((sx - ear_x) ^ 2 + (sy - ear_y) ^ 2 + (sz - ear_z) ^ 2)
+                if d < 40 then
+                    local fine, his = pcall(menu.indoors, ped, sx, sy, sz, d)
+                    inside = fine and his == "inside"
+                end
+            end
+            local sil_loud = VOLUME * SIL_VOLUME[kind] * (0.94 + 0.12 * math.random())
+            play(pick(kind .. (if quick then "_close" elseif inside then "_binnen" else "_lang"), 4), sx, sy, sz + 0.5, sil_loud, 12, 120, if other then 3 else 5)
+            if quick then
+                rolls[ped] = { at = clock, name = if inside then "demb" else "dem", x = sx, y = sy, z = sz + 0.5, importance = if other then 2 else 4, loud = sil_loud, near = 12, far = 120 }
+            end
+            once("silenced place " .. tostring(inside), "silenced shot " .. (if inside then "indoors" else "outside") .. ": " .. tostring(last_played))
             once("silenced " .. kind, "silenced shot: " .. tostring(name) .. ", played " .. tostring(last_played))
         end
         return
