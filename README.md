@@ -18,6 +18,12 @@ Requires VISE: https://github.com/letilav0/VISE/releases/latest
 - `real_guns.luau`: weapon names
 - `real_guns_sound.luau`: gun sounds and the sound menu
 
+## Version 11.17
+
+- New in the END menu: "Original gun names" on or off, without a restart. The sounds stay
+- New in the installer: "Install it myself" gives you a folder with the files
+- Fixed: other people throwing something, like an apple or a grenade, no longer makes a gunshot sound
+
 ## Version 11.16
 
 - Silenced guns no longer stop so suddenly: outside the shot dies away slowly, indoors it is shorter

@@ -292,7 +292,37 @@ end
 local started, finished = false, false
 local index, round, wait = 1, 1, 3
 
+-- "Original gun names" in the sound menu. The choice is kept for the next time the game starts.
+local kept_ok, kept = pcall(vise.storage.get, "original")
+local original = kept_ok and kept == true
+local switch = false -- the choice changed: done in the next tick, natives only work there
+
+pcall(vise.events.on, "real_guns:names", function(message)
+    if type(message) ~= "table" or type(message.original) ~= "boolean" then
+        return
+    end
+    if message.original ~= original then
+        original, switch = message.original, true
+        pcall(vise.storage.set, "original", original)
+    end
+end)
+
+local function start_over()
+    for hash in pairs(owned) do
+        pcall(call, "VISE::_CLEAR_TEXT_LABEL", "u32->b", hash)
+    end
+    owned, done = {}, {}
+    renamed, longer, branded = 0, 0, 0
+    remember()
+    index, round, wait, finished = 1, 1, 0, false
+end
+
 vise.on_tick(function(dt)
+    if switch and started and in_world() then
+        switch = false
+        start_over()
+        log(if original then "menu: original gun names" else "menu: real gun names")
+    end
     if finished then
         return
     end
@@ -313,6 +343,11 @@ vise.on_tick(function(dt)
                 pcall(call, "VISE::_CLEAR_TEXT_LABEL", "u32->b", hash)
             end
         end
+        return
+    end
+    if original then
+        finished = true
+        log("original gun names are on, nothing renamed")
         return
     end
     -- One gun per frame, so the game doesn't stutter.

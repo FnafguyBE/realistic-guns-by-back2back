@@ -4,7 +4,7 @@
 -- Close by you hear the close recording, far away the far one, in between a mix.
 -- End : the menu Guns Sound by Back2Back.
 
-local VERSION = "11.16"
+local VERSION = "11.17"
 local SHOW_LABEL = true -- small text at the bottom left, false hides it
 local VOLUME = 1.0 -- everything together, 0 to 2
 local GUNS = 0.72 -- only the gunshots, not the echo, silenced guns or explosions
@@ -1478,7 +1478,7 @@ local function watch(h, s, me)
         s.busy = clock
     end
     if s.busy == nil or clock - s.busy > 1 then
-        s.shooting, s.clip, s.early = false, nil, -1
+        s.shooting, s.clip, s.early, s.weapon = false, nil, -1, nil
         return
     end
     local weapon = weapon_of(h)
@@ -1488,6 +1488,21 @@ local function watch(h, s, me)
             note(h, weapon, true, s.riding == true)
         end
         weapon, clip = if ALT_SOUNDS and s.flying then AIR else MOUNTED, nil
+        -- Throwing an apple or a grenade also counts as shooting, for a moment and with empty hands.
+        -- A mounted gun shoots on and on, so it only counts from a tenth of a second.
+        if shooting then
+            if clock - (s.burst_last or -9) > 0.5 then
+                s.burst = clock
+            end
+            s.burst_last = clock
+        end
+        if not s.flying and (s.burst == nil or clock - s.burst < menu.THROW) then
+            s.weapon, s.clip, s.shooting = 0, nil, false
+            return
+        end
+    end
+    if s.weapon ~= nil and weapon ~= s.weapon then
+        s.taken = clock
     end
     -- Someone behind a mounted gun shoots on and on while the gun in the hand stays full.
     if not shooting or clip ~= s.clip then
@@ -1502,7 +1517,7 @@ local function watch(h, s, me)
             how = "bullet"
         end
         s.early = -1
-    elseif shooting and not s.shooting then
+    elseif shooting and not s.shooting and (clip == nil or clock - (s.taken or -9) > menu.TAKEN) then
         how = "start"
         s.early = clock
     elseif shooting and not s.counts then
@@ -1590,6 +1605,9 @@ end
 
 local me_weapon, me_clip, me_shooting, me_last = 0, nil, false, -1
 local heard_early = -1 -- a shot already played before its bullet left the clip
+-- Seconds: a throw is shorter than THROW, and so long after taking a gun only a bullet that leaves the clip counts,
+-- because after a throw the last gun is back in the hand while the game still says "shooting".
+menu.THROW, menu.TAKEN = 0.1, 0.25
 local people, people_next = {}, 0
 local state = {} -- per person: { shooting, last }
 
@@ -1624,10 +1642,15 @@ vise.on_tick(function(dt)
         local clip = clip_of(me)
         local shooting = try("PED::IS_PED_SHOOTING", "h->b", me) == true
         local fired = false
+        if weapon ~= me_weapon then
+            menu.taken = clock
+        end
         if weapon == me_weapon and clip ~= nil and me_clip ~= nil and clip < me_clip and me_clip - clip <= 3 then
             -- A bullet left the clip: a shot, unless it was already played below.
             fired = clock - heard_early > 0.15
             heard_early = -1
+        elseif shooting and not me_shooting and clip ~= nil and clock - (menu.taken or -9) <= menu.TAKEN then
+            once("thrown", "thrown item: no shot played")
         elseif shooting and not me_shooting then
             fired = true
             heard_early = clock
@@ -1693,6 +1716,21 @@ do
             menu.slider.value = menu.volume
         end
     end
+    -- The names are in real_guns.luau: that script hears this choice and changes them right away.
+    local names_ok, names_kept = pcall(vise.storage.get, "original_names")
+    menu.original_names = names_ok and names_kept == true
+    local function change_names(value)
+        menu.original_names = value == true
+        pcall(vise.storage.set, "original_names", menu.original_names)
+        pcall(vise.events.emit, "real_guns:names", { original = menu.original_names })
+        log("menu: original gun names " .. (if menu.original_names then "on" else "off"))
+        if menu.names_row ~= nil then
+            menu.names_row.value = menu.original_names
+        end
+        if menu.names_page ~= nil then
+            pcall(menu.names_page.set_toggle, menu.names_page, "names", menu.original_names)
+        end
+    end
     local page_ok, page_problem = pcall(function()
         local UI = require("ui_kit")
         local screen
@@ -1700,6 +1738,7 @@ do
         local rows = {
             slider,
             UI.action("Normal volume (100%)", function() change(100) end, { desc = "Puts the slider back to 100%." }),
+            UI.toggle("Original gun names", menu.original_names, change_names, { id = "guns_names", desc = "On: the game's own gun names. Off: the real ones. The sounds stay. No restart needed." }),
             -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
             UI.action("Get original guns back", function()
                 UI.alert({ title = "Get original guns back", body = "1. Close GTA.  2. Open Real Guns by Back2Back and click Get original guns name and sounds back.  3. Start GTA again." })
@@ -1708,6 +1747,7 @@ do
         }
         screen = UI.page({ title = "Guns Sound by Back2Back", tabs = { { name = "Volume", rows = rows } } })
         menu.slider = screen:list().rows[1] -- the kit keeps its own copy of the row
+        menu.names_row = screen:list().rows[3]
         UI.mods_pad = nil -- no controller buttons: LB + RB is how the game changes the page of the weapon wheel
         UI.register("Guns Sound by Back2Back", screen, { desc = "Volume of the gun sounds, and how to get the original ones back." }) -- also in the shared Mods list (F7)
         UI.open_with(screen, { key = MENU_KEY })
@@ -1726,6 +1766,8 @@ do
         page:add_action("volume", title(), "How loud the gun sounds are now. Press to go back to 100%.", function() set(100) end)
         page:add_action("softer", "Softer (-10%)", "Makes all gun sounds and explosions softer.", function() set(menu.volume - 10) end)
         page:add_action("louder", "Louder (+10%)", "Makes them louder again, up to 100%.", function() set(menu.volume + 10) end)
+        menu.names_page = page
+        page:add_toggle("names", "Original gun names", "On: the game's own gun names. Off: the real ones. The sounds stay. No restart needed.", menu.original_names, change_names)
         -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
         page:add_action("original", "Get original guns name and sounds back", "Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns name and sounds back, start GTA.", function()
             page:set_label("original", "Close GTA, open Real Guns by Back2Back, click the same button")
