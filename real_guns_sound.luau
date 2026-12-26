@@ -4,11 +4,11 @@
 -- Close by you hear the close recording, far away the far one, in between a mix.
 -- End : the menu Guns Sound by Back2Back.
 
-local VERSION = "11.17"
-local SHOW_LABEL = true -- small text at the bottom left, false hides it
+local VERSION = "11.18"
+local SHOW_LABEL = true -- small text at the bottom left. The menu (END) can also hide it, and that choice wins
 local VOLUME = 1.0 -- everything together, 0 to 2
 local GUNS = 0.72 -- only the gunshots, not the echo, silenced guns or explosions
-local INDOORS = 1.4 -- shots inside a building, on top of GUNS
+local INDOORS = 1.6 -- shots inside a building, on top of GUNS
 local CLOSE_UNTIL = 10 -- metres: up to here only the close sound
 local MID_FROM = 26 -- metres: from here only the sound of some distance
 local FAR_UNTIL, FAR_FROM = 30, 65 -- metres: from the first on the far sound comes in, from the second only that one
@@ -1731,6 +1731,23 @@ do
             pcall(menu.names_page.set_toggle, menu.names_page, "names", menu.original_names)
         end
     end
+    -- The small text at the bottom left.
+    local label_ok, label_kept = pcall(vise.storage.get, "show_label")
+    menu.show_label = SHOW_LABEL
+    if label_ok and type(label_kept) == "boolean" then
+        menu.show_label = label_kept
+    end
+    local function change_label(value)
+        menu.show_label = value == true
+        pcall(vise.storage.set, "show_label", menu.show_label)
+        log("menu: version text " .. (if menu.show_label then "on" else "off"))
+        if menu.label_row ~= nil then
+            menu.label_row.value = menu.show_label
+        end
+        if menu.names_page ~= nil then
+            pcall(menu.names_page.set_toggle, menu.names_page, "label", menu.show_label)
+        end
+    end
     local page_ok, page_problem = pcall(function()
         local UI = require("ui_kit")
         local screen
@@ -1739,6 +1756,7 @@ do
             slider,
             UI.action("Normal volume (100%)", function() change(100) end, { desc = "Puts the slider back to 100%." }),
             UI.toggle("Original gun names", menu.original_names, change_names, { id = "guns_names", desc = "On: the game's own gun names. Off: the real ones. The sounds stay. No restart needed." }),
+            UI.toggle("Show version text", menu.show_label, change_label, { id = "guns_label", desc = "On: small text at the bottom left with the version, so you see that the mod works. Off: no text. No restart needed." }),
             -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
             UI.action("Get original guns back", function()
                 UI.alert({ title = "Get original guns back", body = "1. Close GTA.  2. Open Real Guns by Back2Back and click Get original guns name and sounds back.  3. Start GTA again." })
@@ -1748,6 +1766,7 @@ do
         screen = UI.page({ title = "Guns Sound by Back2Back", tabs = { { name = "Volume", rows = rows } } })
         menu.slider = screen:list().rows[1] -- the kit keeps its own copy of the row
         menu.names_row = screen:list().rows[3]
+        menu.label_row = screen:list().rows[4]
         UI.mods_pad = nil -- no controller buttons: LB + RB is how the game changes the page of the weapon wheel
         UI.register("Guns Sound by Back2Back", screen, { desc = "Volume of the gun sounds, and how to get the original ones back." }) -- also in the shared Mods list (F7)
         UI.open_with(screen, { key = MENU_KEY })
@@ -1768,6 +1787,7 @@ do
         page:add_action("louder", "Louder (+10%)", "Makes them louder again, up to 100%.", function() set(menu.volume + 10) end)
         menu.names_page = page
         page:add_toggle("names", "Original gun names", "On: the game's own gun names. Off: the real ones. The sounds stay. No restart needed.", menu.original_names, change_names)
+        page:add_toggle("label", "Show version text", "On: small text at the bottom left with the version, so you see that the mod works. Off: no text. No restart needed.", menu.show_label, change_label)
         -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
         page:add_action("original", "Get original guns name and sounds back", "Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns name and sounds back, start GTA.", function()
             page:set_label("original", "Close GTA, open Real Guns by Back2Back, click the same button")
@@ -1854,7 +1874,7 @@ end
 -- Small text at the bottom left, so you can see that the mod is loaded.
 vise.ui.on_hud(function()
     pcall(stop_on_pause)
-    if not SHOW_LABEL then
+    if not menu.show_label then
         return
     end
     local _, height = vise.ui.viewport_size()

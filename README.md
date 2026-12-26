@@ -18,6 +18,12 @@ Requires VISE: https://github.com/letilav0/VISE/releases/latest
 - `real_guns.luau`: weapon names
 - `real_guns_sound.luau`: gun sounds and the sound menu
 
+## Version 11.18
+
+- Indoor shots are louder, sharper and less of a "thud"
+- New in the END menu: "Show version text" hides the small text at the bottom left
+- New download without the installer: a normal zip, just copy two folders. Also easier on Linux
+
 ## Version 11.17
 
 - New in the END menu: "Original gun names" on or off, without a restart. The sounds stay
