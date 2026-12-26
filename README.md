@@ -1,0 +1,27 @@
+# Realistic Guns by Back2Back
+
+Dynamic gun sounds and real weapon names for GTA VI (offline story mode).
+
+Based on and made with real gun sounds.
+
+- Gun sounds change with the room, the distance and the walls
+- 54 real weapon names and 21 real brands
+- Press END in the game for the sound menu
+
+This page only has the two scripts. The full mod with the sounds and the installer is here:
+https://gta6-mods.fr/en/realistic-guns-by-back2back-dynamic-gun-sounds-real-weapon-names/
+
+Requires VISE: https://github.com/letilav0/VISE/releases/latest
+
+## Files
+
+- `real_guns.luau`: weapon names
+- `real_guns_sound.luau`: gun sounds and the sound menu
+
+## Version 11.15
+
+- Fixed: LB + RB no longer opens a menu, so you can change the weapon wheel page again
+- Fighter jet: machine gun is less loud, rockets can be heard when fired, and their explosions are less loud up close
+- Exploding vehicles can be heard from further away
+
+© 2026 Back2Back. All rights reserved.
