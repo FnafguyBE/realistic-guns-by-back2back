@@ -4,7 +4,7 @@
 -- Close by you hear the close recording, far away the far one, in between a mix.
 -- End : the menu Guns Sound by Back2Back.
 
-local VERSION = "11.19"
+local VERSION = "11.20"
 local SHOW_LABEL = true -- small text at the bottom left. The menu (END) can also hide it, and that choice wins
 local VOLUME = 1.0 -- everything together, 0 to 2
 local GUNS = 0.72 -- only the gunshots, not the echo, silenced guns or explosions
@@ -1678,6 +1678,36 @@ menu.THROW, menu.TAKEN = 0.1, 0.25
 local people, people_next = {}, 0
 local state = {} -- per person: { shooting, last }
 
+-- The first time in the game: the game's own notice (top left) says which key opens the menu. Once, never again.
+menu.walked, menu.welcome_at, menu.welcome_tries = 0, 8, 0
+function menu.welcome(dt)
+    if try("CAMERA::IS_SCREEN_FADED_OUT", "->b") == true then
+        return
+    end
+    menu.walked = menu.walked + dt
+    if menu.walked < menu.welcome_at then
+        return
+    end
+    local kept_ok, kept = pcall(vise.storage.get, "welcomed")
+    if kept_ok and kept == true then
+        menu.welcomed = true
+        return
+    end
+    menu.welcome_tries = menu.welcome_tries + 1
+    menu.welcome_at = menu.walked + 15
+    local ok, id, why = pcall(function()
+        return require("ui_kit").notify("Press " .. MENU_KEY .. " to open Realistic Guns menu", { seconds = 10 })
+    end)
+    if ok and id then
+        menu.welcomed = true
+        pcall(vise.storage.set, "welcomed", true)
+        log("welcome: shown")
+    else
+        menu.welcomed = menu.welcome_tries >= 5 -- next time the game starts it tries again
+        log("welcome: not shown: " .. tostring(if ok then why else id))
+    end
+end
+
 vise.on_tick(function(dt)
     clock = clock + dt
     menu.frames, menu.ticked = 0, vise.perf.now_ms()
@@ -1700,6 +1730,9 @@ vise.on_tick(function(dt)
     local me = try("PLAYER::PLAYER_PED_ID", "->h")
     if not valid(me) then
         return
+    end
+    if not menu.welcomed then
+        menu.welcome(dt)
     end
 
     local weapon = weapon_of(me)
@@ -1818,19 +1851,47 @@ do
     local page_ok, page_problem = pcall(function()
         local UI = require("ui_kit")
         local screen
-        local slider = UI.slider("Volume", { id = "guns_volume", min = 0, max = 100, step = 5, value = menu.volume, format = "%d", desc = "Left and right make all gun sounds and explosions softer or louder. 100% is normal. Tested with VODKA. Should work on any port that has VISE." }, change)
+        local slider = UI.slider("Volume", { id = "guns_volume", min = 0, max = 100, step = 5, value = menu.volume, format = "%d", desc = "Left and right make all guns and explosions softer or louder. 100% is normal." }, change)
         local rows = {
             slider,
             UI.action("Normal volume (100%)", function() change(100) end, { desc = "Puts the slider back to 100%." }),
-            UI.toggle("Original gun names", menu.original_names, change_names, { id = "guns_names", desc = "On: the game's own gun names. Off: the real ones. The sounds stay. No restart needed." }),
-            UI.toggle("Show version text", menu.show_label, change_label, { id = "guns_label", desc = "On: small text at the bottom left with the version, so you see that the mod works. Off: no text. No restart needed." }),
+            UI.toggle("Original gun names", menu.original_names, change_names, { id = "guns_names", desc = "On: the game's own gun names. Off: the real ones. The sounds stay." }),
+            UI.toggle("Show version text", menu.show_label, change_label, { id = "guns_label", desc = "The small text at the bottom left, so you see that the mod works." }),
             -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
             UI.action("Get original guns back", function()
-                UI.alert({ title = "Get original guns back", body = "1. Close GTA.  2. Open Real Guns by Back2Back and click Get original guns name and sounds back.  3. Start GTA again." })
-            end, { desc = "Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns name and sounds back, start GTA." }),
+                UI.alert({ title = "Get original guns back", body = "1. Close GTA.  2. Open Real Guns by Back2Back and click Get original guns back.  3. Start GTA again." })
+            end, { desc = "Shows how to put the original names and sounds back. Needs a restart." }),
+            UI.action("Check for updates", function()
+                local alert = UI.alert({ title = "Check for updates", body = "Because VISE doesn't allow auto updaters, you will have to check for updates yourself on **gta6-mods.fr.**\nYou are currently on version **" .. VERSION .. ".**" })
+                -- Only the site and the version number in pink. The game shows it much lighter than these numbers, so they are strong.
+                local Draw, pink = require("ui_kit_draw"), { 255, 78, 112, 1 }
+                local draw_alert = alert.draw
+                alert.draw = function(self, on_top)
+                    local text = Draw.text
+                    Draw.text = function(word, x, y, opts)
+                        if opts ~= nil and (word == "gta6-mods.fr." or word == VERSION .. ".") then
+                            opts.color = pink
+                        end
+                        return text(word, x, y, opts)
+                    end
+                    local ok, problem = pcall(draw_alert, self, on_top)
+                    Draw.text = text
+                    if not ok then
+                        error(problem)
+                    end
+                end
+            end, { desc = "You are currently on version " .. VERSION .. "." }),
             UI.action("Close", function() UI.close_all() end, { desc = "Back to the game." }),
         }
         screen = UI.page({ title = "Guns Sound by Back2Back", tabs = { { name = "Volume", rows = rows } } })
+        -- The game draws only so many letters at once and drops the last ones. So the page is not drawn under a pop-up.
+        local draw_page = screen.draw
+        screen.draw = function(self, on_top)
+            if on_top ~= false then
+                return draw_page(self, on_top)
+            end
+            return nil
+        end
         menu.slider = screen:list().rows[1] -- the kit keeps its own copy of the row
         menu.names_row = screen:list().rows[3]
         menu.label_row = screen:list().rows[4]
@@ -1856,9 +1917,12 @@ do
         page:add_toggle("names", "Original gun names", "On: the game's own gun names. Off: the real ones. The sounds stay. No restart needed.", menu.original_names, change_names)
         page:add_toggle("label", "Show version text", "On: small text at the bottom left with the version, so you see that the mod works. Off: no text. No restart needed.", menu.show_label, change_label)
         -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
-        page:add_action("original", "Get original guns name and sounds back", "Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns name and sounds back, start GTA.", function()
+        page:add_action("original", "Get original guns name and sounds back", "Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns back, start GTA.", function()
             page:set_label("original", "Close GTA, open Real Guns by Back2Back, click the same button")
             log("menu: asked how to get the original sounds back")
+        end)
+        page:add_action("updates", "Check for updates", "Because VISE doesn't allow auto updaters, you will have to check for updates yourself on gta6-mods.fr. You are currently on version " .. VERSION .. ".", function()
+            page:set_label("updates", "You are on version " .. VERSION .. ", check gta6-mods.fr")
         end)
         local next_sync = 0
         if not bridge:sync(true) then

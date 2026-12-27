@@ -18,6 +18,13 @@ Requires VISE: https://github.com/letilav0/VISE/releases/latest
 - `real_guns.luau`: weapon names
 - `real_guns_sound.luau`: gun sounds and the sound menu
 
+## Version 11.20
+
+- New installer: no PowerShell anymore, it finds your game faster and no longer freezes while searching
+- New in the END menu: "Check for updates" shows which version you have
+- The first time you play, a message tells you which key opens the menu
+- Fixed: long texts in the END menu are no longer cut off
+
 ## Version 11.19
 
 - When you are inside and someone shoots outside, the shot now dies out softer and shorter, with a bit of your own room in it
