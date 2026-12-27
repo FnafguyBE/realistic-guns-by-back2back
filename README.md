@@ -13,6 +13,11 @@ https://gta6-mods.fr/en/realistic-guns-by-back2back-dynamic-gun-sounds-real-weap
 
 Requires VISE: https://github.com/letilav0/VISE/releases/latest
 
+## Videos
+
+1. [Vanilla vs Modded + Audio Tracing Technology](https://www.youtube.com/watch?v=FqOcpupeX4c)
+2. [Audio Tracing Technology showcase](https://www.youtube.com/watch?v=GLSjEYNoH-o)
+
 ## Files
 
 - `real_guns.luau`: weapon names
