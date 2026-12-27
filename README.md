@@ -18,6 +18,11 @@ Requires VISE: https://github.com/letilav0/VISE/releases/latest
 - `real_guns.luau`: weapon names
 - `real_guns_sound.luau`: gun sounds and the sound menu
 
+## Version 11.19
+
+- When you are inside and someone shoots outside, the shot now dies out softer and shorter, with a bit of your own room in it
+- Explosions now do the same: they sound different in your room, outside a door or window, and behind a wall
+
 ## Version 11.18
 
 - Indoor shots are louder, sharper and less of a "thud"

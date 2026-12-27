@@ -4,10 +4,11 @@
 -- Close by you hear the close recording, far away the far one, in between a mix.
 -- End : the menu Guns Sound by Back2Back.
 
-local VERSION = "11.18"
+local VERSION = "11.19"
 local SHOW_LABEL = true -- small text at the bottom left. The menu (END) can also hide it, and that choice wins
 local VOLUME = 1.0 -- everything together, 0 to 2
 local GUNS = 0.72 -- only the gunshots, not the echo, silenced guns or explosions
+local DOOR_SHOT, DOOR_ROOM = 0.95, 0.15 -- you inside, the shooter outside in sight: his shot from outside, and a little of your own room
 local INDOORS = 1.6 -- shots inside a building, on top of GUNS
 local CLOSE_UNTIL = 10 -- metres: up to here only the close sound
 local MID_FROM = 26 -- metres: from here only the sound of some distance
@@ -695,19 +696,20 @@ function menu.roof_around(x, y, z, me)
 end
 
 -- Is this shooter inside a building? A roof, and walls on most sides. Kept for one second.
-function menu.indoors(ped, x, y, z, d)
+function menu.indoors(ped, x, y, z, d, skip)
     menu.shooters = menu.shooters or {}
     local known = menu.shooters[ped]
     if known ~= nil and clock - known.at < 1 then
         return known.inside
     end
     z = z + 0.8
-    local under, sides = hits(x, y, z, x, y, z + 12, ped) or menu.roof_around(x, y, z, ped), 0
+    skip = skip or ped -- what the rays go through
+    local under, sides = hits(x, y, z, x, y, z + 12, skip) or menu.roof_around(x, y, z, skip), 0
     if under then
         for i = 1, 6 do
             local a = i / 6 * 2 * math.pi
-            local _, free = menu.wall(x, y, z, math.cos(a), math.sin(a), ped)
-            if menu.covered(x, y, z, math.cos(a), math.sin(a), free, ped) then
+            local _, free = menu.wall(x, y, z, math.cos(a), math.sin(a), skip)
+            if menu.covered(x, y, z, math.cos(a), math.sin(a), free, skip) then
                 sides = sides + 1
             end
         end
@@ -733,7 +735,7 @@ function menu.look(me)
         return
     end
     z = z + 0.8
-    menu.x, menu.y, menu.z = x, y, z
+    menu.x, menu.y, menu.z, menu.me = x, y, z, me
     roof = hits(x, y, z, x, y, z + 12, me)
     if not roof and menu.where ~= nil then
         roof = menu.roof_around(x, y, z, me)
@@ -1078,6 +1080,17 @@ local function shot(ped, weapon, other)
         if menu.where == nil then
             where = nil -- you are outside yourself: as always
         end
+        -- You are inside, and see someone shoot outside through a door or window: his shot from outside with a soft end, and a little of your own room.
+        local porch = other and where == "cover" and (d > 8 or menu.shooters == nil or menu.shooters[ped] == nil or menu.shooters[ped].sides <= 3)
+        if other and menu.where == "inside" and (where == false or porch) then
+            play(pick(name .. (if short then "_afq" else "_af"), math.min(4, set.close)), x, y, z + 0.5, loud * DOOR_SHOT, FULL_UNTIL, HEAR_CLOSE, 3)
+            once("door", "through an opening: " .. tostring(last_played))
+            play(pick(name .. (menu.size or "_in") .. (if short then "q" else ""), math.min(4, set.close)), x, y, z + 0.5, loud * INDOORS * DOOR_ROOM, FULL_UNTIL, HEAR_CLOSE, 2)
+            if short then
+                rolls[ped] = { at = clock, name = name, x = x, y = y, z = z + 0.5, importance = 2, loud = loud * 0.5 }
+            end
+            return
+        end
         -- Someone else: in your room is inside for him as well. Both under a roof, but not in the same room: never the bare sound of outside.
         if other and where ~= nil and where ~= false then
             where = if menu.where == "inside" and (where == "inside" or d <= 8) then "inside" else "cover"
@@ -1287,6 +1300,43 @@ local function boom_delay(d)
     return d / SOUND_SPEED
 end
 
+-- Where an explosion is, as with the shots. "room": in your room. "_op": outside, seen through a door or window. "_dofx" and "_halfx": behind a wall, dull or half dull. nil: as always.
+function menu.boom_kind(b)
+    if menu.x == nil then
+        return nil
+    end
+    local dx, dy, dz = b.x - menu.x, b.y - menu.y, b.z + 0.8 - menu.z
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local his = if d < 60 then menu.indoors(b, b.x, b.y, b.z, d, menu.me) else false
+    if menu.where ~= "inside" and his ~= "inside" then
+        return nil
+    end
+    if d < 1.5 then
+        return if menu.where == "inside" then "room" else nil
+    end
+    -- Far away there may be nothing loaded yet: only the first 60 metres count.
+    local reach = math.min(d - 0.7, 60) / d
+    local x, y, z = menu.x + dx * reach, menu.y + dy * reach, menu.z + dz * reach
+    if not hits(menu.x, menu.y, menu.z, x, y, z, menu.me, true) then
+        if menu.where ~= "inside" then
+            return nil
+        end
+        return if d <= 30 and (his == "inside" or (his == "cover" and menu.shooters[b].sides >= 4)) then "room" else "_op"
+    end
+    local solid = 0
+    for side = -1, 1 do
+        if hits(menu.x - dy / d * side, menu.y + dx / d * side, menu.z, x, y, z, menu.me) then
+            solid = solid + 1
+        end
+    end
+    local opening = if menu.where == "inside" then (menu.open_row or 0) > 0 else menu.shooters[b].sides < 6
+    return if solid == 3 and not opening then "_dofx" else "_halfx"
+end
+for _, kind in ipairs({ "_op", "_halfx", "_dofx" }) do
+    SECONDS["blast_klapdicht" .. kind], SECONDS["blast_klapmidden" .. kind], SECONDS["blast_klapweg" .. kind] = 2.65, 3.45, 4.25
+end
+SECONDS.blast_klapkamer_kl, SECONDS.blast_klapkamer_md, SECONDS.blast_klapkamer_in = 1.15, 1.55, 2.25
+
 local BLAST = if ALT_SOUNDS then "blast_klap" else "blast_"
 local function play_boom(b)
     if not listen() then
@@ -1310,16 +1360,33 @@ local function play_boom(b)
     end
     local diving = ear_deep ~= nil and ear_deep > 0.3
     -- The line above does the distance, so near and far are out of reach here.
+    local kind = nil
+    if ALT_SOUNDS and not diving and not under then
+        local fine, answer = pcall(menu.boom_kind, b)
+        kind = if fine then answer else nil
+        if not fine then
+            once("boom kind", "looking around an explosion: " .. tostring(answer))
+        end
+    end
     if diving or under then
         play(pick("blast_dive", 4), b.x, b.y, b.z, loud, 4000, 8000, 5)
+    elseif kind == "room" then
+        play(pick("blast_klapkamer" .. (menu.size or "_in"), 3), b.x, b.y, b.z, loud, 4000, 8000, 5)
     else
         -- As with the guns: a dry bang close by, duller and rolling further away, one flows into the other.
         local t = math.clamp((d - BOOM_CLOSE) / (BOOM_MID - BOOM_CLOSE), 0, 1) * math.pi / 2
         local u = math.clamp((d - BOOM_MID_UNTIL) / (BOOM_FAR - BOOM_MID_UNTIL), 0, 1) * math.pi / 2
-        play(pick(BLAST .. "dicht", 4), b.x, b.y, b.z, loud * math.cos(t), 4000, 8000, 5)
-        play(pick(BLAST .. "midden", 4), b.x, b.y, b.z, loud * math.sin(t) * math.cos(u), 4000, 8000, 5)
-        play(pick(BLAST .. "weg", 4), b.x, b.y, b.z, loud * math.sin(u), 4000, 8000, 5)
+        local tail = kind or ""
+        -- Behind a wall the sharp part is gone, so the heavy part has to be louder, or a gun would beat a bomb. Far away it is as always.
+        loud = loud * (1 + (if kind == "_dofx" then 0.4 elseif kind == "_halfx" then 0.25 else 0) * math.clamp((200 - d) / 140, 0, 1))
+        play(pick(BLAST .. "dicht" .. tail, if kind then 3 else 4), b.x, b.y, b.z, loud * math.cos(t), 4000, 8000, 5)
+        play(pick(BLAST .. "midden" .. tail, if kind then 2 else 4), b.x, b.y, b.z, loud * math.sin(t) * math.cos(u), 4000, 8000, 5)
+        play(pick(BLAST .. "weg" .. tail, if kind then 2 else 4), b.x, b.y, b.z, loud * math.sin(u), 4000, 8000, 5)
         once("boom sound", "explosion sound: " .. tostring(last_played))
+    end
+    menu.booms_told = (menu.booms_told or 0) + 1
+    if menu.booms_told <= 25 then
+        log(string.format("explosion at %.0f m, you %s: %s, %s", d, menu.where or "outside", if kind == "room" then "in your room" elseif kind == "_op" then "outside, in sight" elseif kind == "_dofx" then "behind a wall" elseif kind == "_halfx" then "half behind something" else "as always", tostring(last_played)))
     end
     boom_until = clock + (9)
 end
