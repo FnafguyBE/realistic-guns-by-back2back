@@ -4,7 +4,7 @@
 -- Close by you hear the close recording, far away the far one, in between a mix.
 -- End : the menu Guns Sound by Back2Back.
 
-local VERSION = "11.21"
+local VERSION = "11.22"
 local SHOW_LABEL = true -- small text at the bottom left. The menu (END) can also hide it, and that choice wins
 local VOLUME = 1.0 -- everything together, 0 to 2
 local GUNS = 0.72 -- only the gunshots, not the echo, silenced guns or explosions
@@ -25,7 +25,7 @@ local MIN_GAP = 0.045 -- seconds between two shots of one gun
 local ECHO = 1.0 -- loudness of all echoes, 0 is off
 local ECHO_PLACE = { city = 0.40, inside = 0.45, open = 0.35 } -- per kind of place
 local ECHO_GAP = 0.35 -- seconds between two echoes in fast fire
-local MENU_KEY = "END" -- the menu Guns Sound by Back2Back
+local MENU_KEY = "END" -- the key that opens the menu, until you choose another one in the menu itself
 
 local ALT_SOUNDS = true -- false brings back the sounds of 8.1
 
@@ -2004,7 +2004,7 @@ function menu.welcome(dt)
     menu.welcome_tries = menu.welcome_tries + 1
     menu.welcome_at = menu.walked + 15
     local ok, id, why = pcall(function()
-        return require("ui_kit").notify("Press " .. MENU_KEY .. " to open Realistic Guns menu", { seconds = 10 })
+        return require("ui_kit").notify("Press " .. menu.key_name(menu.key) .. " to open Realistic Guns menu", { seconds = 10 })
     end)
     if ok and id then
         menu.welcomed = true
@@ -2109,7 +2109,7 @@ vise.on_unload(function()
     pcall(unmute_all)
 end)
 
--- The menu: MENU_KEY opens it, in the look of the pause menu. It is also in the VISE menu (Insert), Extensions & Custom Menus.
+-- The menu: menu.key opens it, in the look of the pause menu. It is also in the VISE menu (Insert), Extensions & Custom Menus.
 do
     local function percent()
         return menu.volume .. "%" .. (if menu.volume == 100 then " (normal)" elseif menu.volume == 0 then " (silent)" else "")
@@ -2170,13 +2170,43 @@ do
         menu.wall_echo = value == true
         menu.hush(0)
         pcall(vise.storage.set, "wall_echo", menu.wall_echo)
-        log("menu: wall echo " .. (if menu.wall_echo then "on" else "off"))
+        log("menu: audio tracing " .. (if menu.wall_echo then "on" else "off"))
         if menu.echo_row ~= nil then
             menu.echo_row.value = menu.wall_echo
         end
         if menu.names_page ~= nil then
             pcall(menu.names_page.set_toggle, menu.names_page, "wall_echo", menu.wall_echo)
         end
+    end
+    -- The key that opens the menu. Only keys that nothing else uses: not the ones for playing, not F5 to F11
+    -- (VODKA, and F7 is also the Mods list) and not Insert (VISE).
+    menu.keys = {}
+    for name in ("END HOME DELETE PAGEUP PAGEDOWN F1 F2 F3 F4 "
+        .. "NUMPAD0 NUMPAD1 NUMPAD2 NUMPAD3 NUMPAD4 NUMPAD5 NUMPAD6 NUMPAD7 NUMPAD8 NUMPAD9"):gmatch("%S+") do
+        menu.keys[#menu.keys + 1] = name
+    end
+    function menu.key_name(key)
+        return (key:gsub("^PAGE", "PAGE "):gsub("^NUMPAD", "NUMPAD "))
+    end
+    menu.key = MENU_KEY
+    local key_ok, key_kept = pcall(vise.storage.get, "menu_key")
+    if key_ok and type(key_kept) == "string" and table.find(menu.keys, key_kept) ~= nil then
+        menu.key = key_kept
+    end
+    local function change_key(key)
+        menu.key = key
+        pcall(vise.storage.set, "menu_key", key)
+        log("menu: opens with " .. key)
+        if menu.key_row ~= nil then
+            menu.key_row.label = "Menu key: " .. menu.key_name(key)
+        end
+        if menu.names_page ~= nil then
+            pcall(menu.names_page.set_label, menu.names_page, "menu_key", "Menu key: " .. menu.key_name(key))
+        end
+    end
+    local function pressed(key)
+        local ok, down = pcall(vise.input.just_pressed, key)
+        return ok and down == true
     end
     local page_ok, page_problem = pcall(function()
         local UI = require("ui_kit")
@@ -2187,7 +2217,11 @@ do
             UI.action("Normal volume (100%)", function() change(100) end, { desc = "Puts the slider back to 100%." }),
             UI.toggle("Original gun names", menu.original_names, change_names, { id = "guns_names", desc = "On: the game's own gun names. Off: the real ones. The sounds stay." }),
             UI.toggle("Show version text", menu.show_label, change_label, { id = "guns_label", desc = "The small text at the bottom left, so you see that the mod works." }),
-            UI.toggle("Wall echo", menu.wall_echo, change_echo, { id = "guns_echo", desc = "On: shots bounce off the walls around you. Works right away." }),
+            UI.toggle("Audio Tracing Technology", menu.wall_echo, change_echo, { id = "guns_echo", desc = "On: shots bounce off the walls around you. Works right away." }),
+            UI.action("Menu key: " .. menu.key_name(menu.key), function()
+                menu.choosing = UI.alert({ title = "Choose the menu key", body = "Press the key that should open this menu.\nYou can use F1 to F4, Home, End, Delete, Page Up, Page Down and the numpad numbers.",
+                    hints = { { "B", "Cancel" } }, on_close = function() menu.choosing = nil end })
+            end, { desc = "Choose which key opens this menu." }),
             -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
             UI.action("Get original guns back", function()
                 UI.alert({ title = "Get original guns back", body = "1. Close GTA.  2. Open Real Guns by Back2Back and click Get original guns back.  3. Start GTA again." })
@@ -2227,13 +2261,29 @@ do
         menu.names_row = screen:list().rows[3]
         menu.label_row = screen:list().rows[4]
         menu.echo_row = screen:list().rows[5]
+        menu.key_row = screen:list().rows[6]
         UI.mods_pad = nil -- no controller buttons: LB + RB is how the game changes the page of the weapon wheel
         UI.register("Guns Sound by Back2Back", screen, { desc = "Volume of the gun sounds, and how to get the original ones back." }) -- also in the shared Mods list (F7)
-        UI.open_with(screen, { key = MENU_KEY })
-        menu.screen = UI.tick
+        menu.screen = function(dt)
+            UI.tick(dt)
+            if menu.choosing == nil then
+                if pressed(menu.key) then
+                    UI.toggle_open(screen)
+                end
+                return
+            end
+            for _, key in ipairs(menu.keys) do
+                if pressed(key) then
+                    change_key(key)
+                    menu.choosing:close()
+                    menu.choosing = nil
+                    return
+                end
+            end
+        end
         menu.close = UI.close_all
     end)
-    log(if page_ok then "slider menu ready, key " .. MENU_KEY else "no slider menu here: " .. tostring(page_problem))
+    log(if page_ok then "slider menu ready, key " .. menu.key else "no slider menu here: " .. tostring(page_problem))
     local ok, problem = pcall(function()
         local bridge = require("menu_bridge").new()
         local page = bridge:add_menu("back2back_guns_sound", "Guns Sound by Back2Back", "Make the gun sounds softer, or get the original ones back.")
@@ -2248,7 +2298,8 @@ do
         menu.names_page = page
         page:add_toggle("names", "Original gun names", "On: the game's own gun names. Off: the real ones. The sounds stay. No restart needed.", menu.original_names, change_names)
         page:add_toggle("label", "Show version text", "On: small text at the bottom left with the version, so you see that the mod works. Off: no text. No restart needed.", menu.show_label, change_label)
-        page:add_toggle("wall_echo", "Wall echo", "On: shots bounce off the walls around you. No restart needed.", menu.wall_echo, change_echo)
+        page:add_toggle("wall_echo", "Audio Tracing Technology", "On: shots bounce off the walls around you. No restart needed.", menu.wall_echo, change_echo)
+        page:add_action("menu_key", "Menu key: " .. menu.key_name(menu.key), "The key that opens the sound menu, where you can choose another one. Press here to go back to " .. MENU_KEY .. ".", function() change_key(MENU_KEY) end)
         -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
         page:add_action("original", "Get original guns name and sounds back", "Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns back, start GTA.", function()
             page:set_label("original", "Close GTA, open Real Guns by Back2Back, click the same button")
@@ -2346,10 +2397,10 @@ vise.ui.on_hud(function()
     if type(height) ~= "number" or height <= 0 then
         return
     end
-    local text = "Real Guns - version " .. VERSION .. " - " .. MENU_KEY .. ": sound menu"
+    local text = "Real Guns - version " .. VERSION .. " - " .. menu.key_name(menu.key) .. ": sound menu"
     local y = height - 20
     vise.ui.draw_text_px(13, y + 1, text, 13, 0, 0, 0, 0.7, 400, 0)
     vise.ui.draw_text_px(12, y, text, 13, 1, 1, 1, 0.75, 400, 0)
 end)
 
-log("loaded v" .. VERSION .. ": real sounds for all guns and explosions. END = sound menu")
+log("loaded v" .. VERSION .. ": real sounds for all guns and explosions. " .. menu.key_name(menu.key) .. " = sound menu")

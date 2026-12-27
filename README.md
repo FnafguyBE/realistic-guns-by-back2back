@@ -6,7 +6,7 @@ Based on and made with real gun sounds.
 
 - Gun sounds change with the room, the distance and the walls
 - 54 real weapon names and 21 real brands
-- Press END in the game for the sound menu
+- Press END in the game for the sound menu. You can choose another key there
 
 This page only has the two scripts. The full mod with the sounds and the installer is here:
 https://gta6-mods.fr/en/realistic-guns-by-back2back-dynamic-gun-sounds-real-weapon-names/
@@ -22,6 +22,11 @@ Requires VISE: https://github.com/letilav0/VISE/releases/latest
 
 - `real_guns.luau`: weapon names
 - `real_guns_sound.luau`: gun sounds and the sound menu
+
+## Version 11.22
+
+- New in the END menu: choose your own key to open the menu
+- "Wall echo" in the menu is now called "Audio Tracing Technology"
 
 ## Version 11.21
 
