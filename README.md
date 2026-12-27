@@ -18,6 +18,13 @@ Requires VISE: https://github.com/letilav0/VISE/releases/latest
 - `real_guns.luau`: weapon names
 - `real_guns_sound.luau`: gun sounds and the sound menu
 
+## Version 11.21
+
+- New: BACK2BACK Audio Tracing Technology. Shots now echo off the real walls around you. A close wall gives a fast echo, a wall further away gives a later one
+- New: big halls and parking garages ring on longer than small rooms
+- New silenced sounds for every gun, outdoors and indoors
+- New in the END menu: "Wall echo" on or off
+
 ## Version 11.20
 
 - New installer: no PowerShell anymore, it finds your game faster and no longer freezes while searching

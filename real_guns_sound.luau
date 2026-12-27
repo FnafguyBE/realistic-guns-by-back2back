@@ -4,7 +4,7 @@
 -- Close by you hear the close recording, far away the far one, in between a mix.
 -- End : the menu Guns Sound by Back2Back.
 
-local VERSION = "11.20"
+local VERSION = "11.21"
 local SHOW_LABEL = true -- small text at the bottom left. The menu (END) can also hide it, and that choice wins
 local VOLUME = 1.0 -- everything together, 0 to 2
 local GUNS = 0.72 -- only the gunshots, not the echo, silenced guns or explosions
@@ -470,10 +470,12 @@ for name, set in pairs(SETS) do
     if set.long ~= nil then
         SECONDS[name .. "_close"], SECONDS[name .. "_quick"] = set.long, set.short
     end
-    SECONDS[name .. "_rol"] = 3.35
-    SECONDS[name .. "_in"], SECONDS[name .. "_inq"], SECONDS[name .. "_inr"] = 1.15, set.short, 0.95 -- indoors, a big hall
-    SECONDS[name .. "_md"], SECONDS[name .. "_mdq"], SECONDS[name .. "_mdr"] = 0.9, set.short, 0.7 -- a normal room
-    SECONDS[name .. "_kl"], SECONDS[name .. "_klq"] = 0.65, set.short -- a small room
+    SECONDS[name .. "_rol"], SECONDS[name .. "_hal"] = 3.35, 2.1
+    SECONDS[name .. "_in"], SECONDS[name .. "_inq"], SECONDS[name .. "_inr"] = 1.55, set.short, 1.35 -- indoors, a big hall
+    SECONDS[name .. "_md"], SECONDS[name .. "_mdq"], SECONDS[name .. "_mdr"] = 1.1, set.short, 0.9 -- a normal room
+    SECONDS[name .. "_kl"], SECONDS[name .. "_klq"] = 0.8, set.short -- a small room
+    SECONDS[name .. "_sb"], SECONDS[name .. "_sbq"], SECONDS[name .. "_sbr"] = 1.35, 0.35, 1.15 -- with a silencer, outside
+    SECONDS[name .. "_si"], SECONDS[name .. "_siq"], SECONDS[name .. "_sir"] = 0.95, 0.35, 0.75 -- with a silencer, indoors
     SECONDS[name .. "_af"], SECONDS[name .. "_afq"] = 1.65, set.short -- under a roof with an open side
     SECONDS[name .. "_df"], SECONDS[name .. "_dfq"] = 1.85, (set.short or 0.5) + 0.25 -- behind a wall
     SECONDS[name .. "_dh"], SECONDS[name .. "_dhq"] = 1.85, (set.short or 0.5) + 0.25 -- behind a wall, but with an opening close by
@@ -554,6 +556,16 @@ end
 local last_played = "nothing"
 local told = {} -- shots written down per gun
 local menu = { volume = 100 } -- the menu in the game: loudness of all our sounds in percent, 100 is normal
+-- What comes back from the walls is kept apart: it never counts as a busy fight and always gives way to a real sound.
+menu.returns = {}
+function menu.hush(most)
+    while #menu.returns > most do
+        pcall(vise.audio.stop, table.remove(menu.returns, 1).id)
+    end
+    if most == 0 then
+        menu.bounces = {}
+    end
+end
 local function play(file, x, y, z, volume, near, far, importance)
     volume = volume * menu.volume / 100
     if volume < 0.02 then
@@ -570,12 +582,17 @@ local function play(file, x, y, z, volume, near, far, importance)
     if importance == 1 and echoes_of_others >= (if #active >= BUSY_OTHERS then 3 else MAX_OTHER_ECHOES) then
         return
     end
+    menu.hush(math.max(0, MAX_SOUNDS - 1 - #active))
     if #active >= MAX_SOUNDS and not make_room() then
         fight.refused = fight.refused + 1
         return
     end
     local options = { volume = math.min(4, volume), near = near, far = far }
     local ok, id = pcall(vise.audio.play_at, file, x, y, z, options)
+    if ok and id == nil and #menu.returns > 0 then
+        menu.hush(0)
+        ok, id = pcall(vise.audio.play_at, file, x, y, z, options)
+    end
     if ok and id == nil and make_room() then
         ok, id = pcall(vise.audio.play_at, file, x, y, z, options)
     end
@@ -780,9 +797,18 @@ function menu.look(me)
     else
         menu.doubt = (menu.doubt or 0) + 1
         -- From outside at once; the other way only when it is sure, for a doorway can look open for a moment.
-        if menu.where == nil or menu.doubt >= (if want == "inside" then 2 else 3) then
+        local sure = if want == "inside" then 2 else 3
+        -- A building with open sides is a close call: walking past the openings it would go back and forth. So that takes longer, and going back in as well.
+        local close_call = (menu.where == "inside" and want == "cover" and closed >= 6 and menu.open_row <= 5) or (menu.where == "cover" and want == "inside" and closed <= 10)
+        if close_call and (want == "cover" or (menu.changed ~= nil and clock - menu.changed < 20)) then
+            sure = 10
+        end
+        if menu.where == nil or menu.doubt >= sure then
             if want == "inside" then
                 menu.measure(x, y, z, me)
+            end
+            if menu.where ~= nil and want ~= nil then
+                menu.changed = clock
             end
             menu.where, menu.doubt = want, 0
             log(string.format("you are %s (%d of %d sides closed, roof %s)", if want == "cover" then "under a roof with an open side" else want or "outside", closed, RAYS, tostring(roof)))
@@ -845,6 +871,274 @@ function menu.between(ped, x, y, z, d, his)
     end
     menu.walls[ped] = { at = clock, kind = kind }
     return kind
+end
+
+-- Sound that bounces off the walls. Rays go out around the player and find the walls, and from each wall one more ray
+-- goes on to the next wall. A shot then comes back from those walls, each time as late as the sound needs for that way.
+-- Walls close by answer so quickly that it is one sound with the shot: that is already in the room recordings.
+menu.wall_echo = true -- the menu can turn it off
+menu.BOUNCE = { loud = 0.5, hall = 0.6, spokes = 24, reach = 60, shortest = 12, longest = 150, own = 3, queue = 10, own_busy = 16, others_busy = 8 }
+menu.spots, menu.bounces, menu.bounce_spoke, menu.bounce_next, menu.armed = {}, {}, 0, 0, -99
+
+-- How much of the sound a wall gives back, and whether it comes back dull. Everything that is not here is hard: concrete, stone, brick, metal.
+menu.walls_of = {}
+for kind, names in pairs({
+    leaves = "VEG_BUSHES_DEAD VEG_BUSHES_DENSE VEG_BUSHES_FLOWERS VEG_BUSHES_SPARSE VEG_CROP_HUSK VEG_FLOWER_BED VEG_HAY VEG_HEDGE VEG_LEAVES VEG_LEAVES_DEAD VEG_LEAVES_PALM VEG_LEAVES_TROPICAL VEG_PINE_NEEDLES VEG_SAPLING VEG_TWIGS VEG_TREE_TRUNK VEG_TREE_TRUNK_BARK VEG_TREE_TRUNK_PALM METAL_CHAINLINK METAL_CHICKEN_WIRE METAL_RAILING METAL_GRATING WOOD_LATTICE PHYS_BARBED_WIRE",
+    soft = "TERRAIN_DIRT_LOOSE TERRAIN_DIRT_COMPACT TERRAIN_MIXED_DIRT_GRASS TERRAIN_GRASS_SHORT TERRAIN_GRASS_LONG TERRAIN_GRASS_LUSH TERRAIN_GRASS_DEAD TERRAIN_MUD_HARD TERRAIN_MUD_SOFT TERRAIN_SAND_LOOSE TERRAIN_SAND_COMPACT TERRAIN_SOIL TERRAIN_MARSH INT_CLOTH INT_CURTAINS INT_BEDDING INT_FOAM INT_UPHOLSTERY OBJ_FABRIC_CLOTH OBJ_TARPAULIN",
+    wood = "WOOD_BEAM_LARGE WOOD_BEAM_SMALL WOOD_CHIPBOARD WOOD_DECKING WOOD_FLOORBOARD WOOD_FLOORBOARD_DILAPIDATED WOOD_HOLLOW_GENERIC WOOD_PLYWOOD WOOD_PLYWOOD_LAMINATED WOOD_SOLID_GENERIC WOOD_PIER STRUCT_ROOFING_WOOD STRUCT_PLASTER_BOARD STRUCT_FIBREGLASS INT_LAMINATE INT_TILE_CEILING INT_PLASTIC",
+    glass = "GLASS_CLEAR GLASS_OPAQUE GLASS_TEMPERED_CLEAR GLASS_TEMPERED_OPAQUE GLASS_BULLETPROOF_CLEAR GLASS_BULLETPROOF_OPAQUE GLASS_COVERED EMISSIVE_GLASS",
+}) do
+    for name in names:gmatch("%S+") do
+        menu.walls_of[vise.joaat(name)] = kind
+    end
+end
+menu.GIVES = { leaves = 0, soft = 0.45, wood = 0.7, glass = 0.9, hard = 1 }
+
+-- One ray that tells it all: how far the wall is, how it stands and what it is made of.
+-- Gives nil when there is no wall, and false when the game does not answer the way we know: then the other way is used.
+menu.cells = { buffer.create(16), buffer.create(16), buffer.create(16), buffer.create(16), buffer.create(16) }
+function menu.exact(x, y, z, dx, dy, dz, reach, me)
+    local t = try("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE", "v3,v3,i32,h,i32->i32", x, y, z, x + dx * reach, y + dy * reach, z + dz * reach, 1, me, 7)
+    if type(t) ~= "number" or t == 0 then
+        return nil
+    end
+    local hit, at, normal, made, entity = table.unpack(menu.cells)
+    buffer.writeu32(hit, 0, 0)
+    buffer.writeu32(made, 0, 0)
+    local result = try("SHAPETEST::GET_SHAPE_TEST_RESULT_INCLUDING_MATERIAL", "i32,buf,buf,buf,buf,buf->u32", t, hit, at, normal, made, entity)
+    if result == nil then
+        return false
+    end
+    if result ~= 2 or buffer.readu8(hit, 0) == 0 then
+        return nil
+    end
+    local hx, hy, hz = buffer.readf32(at, 0) - x, buffer.readf32(at, 4) - y, buffer.readf32(at, 8) - z
+    local d = hx * dx + hy * dy + hz * dz
+    local off = math.abs(hx - dx * d) + math.abs(hy - dy * d) + math.abs(hz - dz * d)
+    if not (d >= -0.1 and d <= reach + 1 and off < 1) then -- that point is not on our ray (also when it is not a number)
+        return false
+    end
+    return math.max(0, d), buffer.readf32(normal, 0), buffer.readf32(normal, 4), menu.walls_of[buffer.readu32(made, 0)] or "hard"
+end
+
+-- The first wall that gives sound back: leaves and fences let it through.
+function menu.find_wall(x, y, z, dx, dy, reach, me)
+    if not menu.rough then
+        local d, nx, ny, kind = menu.exact(x, y, z, dx, dy, 0, reach, me)
+        if kind == "leaves" and reach - d > 2 then
+            local gone = d + 0.6
+            d, nx, ny, kind = menu.exact(x + dx * gone, y + dy * gone, z, dx, dy, 0, reach - gone, me)
+            if d then
+                d += gone
+            end
+        end
+        if d ~= false then
+            if d == nil or menu.GIVES[kind] == 0 then
+                return nil
+            end
+            local long = math.sqrt(nx * nx + ny * ny)
+            if not (long > 0.3 and long < 1.1) then -- a floor or a ramp, not a wall
+                return nil
+            end
+            return d, nx / long, ny / long, kind
+        end
+        menu.odd = (menu.odd or 0) + 1
+        if menu.odd < 3 then
+            return nil
+        end
+        menu.rough = true
+        log("wall echo: no exact walls here, feeling for them instead")
+    end
+    -- Without the exact answer: halve the way until the wall is found.
+    if not hits(x, y, z, x + dx * reach, y + dy * reach, z, me) then
+        return nil
+    end
+    local low, high = 0, reach
+    for _ = 1, 6 do
+        local half = (low + high) / 2
+        if hits(x, y, z, x + dx * half, y + dy * half, z, me) then
+            high = half
+        else
+            low = half
+        end
+    end
+    return low, -dx, -dy, "hard"
+end
+
+-- Two directions at a time, all of them in about a second. Only while someone shoots or you hold a gun, and only when you
+-- moved: who stands still needs no new look. So the game is asked as little as possible.
+function menu.scan(me)
+    if not menu.wall_echo or clock < menu.bounce_next or clock - menu.armed > 6 then
+        return
+    end
+    if clock >= (menu.look_next or 0) and clock < menu.bounce_next + 0.05 then
+        return -- the look around the player comes in this frame: not both at once
+    end
+    menu.bounce_next = clock + 0.08
+    local x, y, z = coords(me)
+    if x == nil then
+        return
+    end
+    z = z + 0.8
+    local B = menu.BOUNCE
+    if menu.bounce_spoke == 0 then
+        local s = menu.stood
+        if s ~= nil and clock - s.at < 20 and (s.x - x) ^ 2 + (s.y - y) ^ 2 + (s.z - z) ^ 2 < 2.25 then
+            return
+        end
+        menu.stood = { x = x, y = y, z = z, at = clock }
+        menu.height = if menu.rough then nil else menu.exact(x, y, z, 0, 0, 1, 25, me) or nil
+    end
+    for _ = 1, if menu.rough then 1 else 2 do
+        -- Every fifth direction: after a few of them you already know a little about every side.
+        local i = menu.bounce_spoke * 5 % B.spokes + 1
+        menu.bounce_spoke = (menu.bounce_spoke + 1) % B.spokes
+        local a = (i - 0.5) / B.spokes * 2 * math.pi
+        local dx, dy = math.cos(a), math.sin(a)
+        local d, nx, ny, kind = menu.find_wall(x, y, z, dx, dy, B.reach, me)
+        menu.spots[i] = nil
+        if d ~= nil and d >= 0.5 then
+            d -= 0.1 -- just in front of the wall
+            local into = dx * nx + dy * ny
+            local spot = { x = x + dx * d, y = y + dy * d, z = z, at = clock, ox = x, oy = y, facing = math.abs(into), kind = kind } -- facing 1: straight at the wall, 0: along it
+            -- On to the next wall, the way a ball bounces.
+            local bx, by = dx - 2 * into * nx, dy - 2 * into * ny
+            local f, _, _, second = menu.find_wall(spot.x, spot.y, z, bx, by, B.reach, me)
+            if f ~= nil and f > 1 then
+                f -= 0.1
+                local px, py = spot.x + bx * f, spot.y + by * f
+                if not hits(px, py, z, x, y, z, me) then
+                    spot.x2, spot.y2, spot.leg, spot.kind2 = px, py, f, second
+                end
+            end
+            menu.spots[i] = spot
+        end
+        if menu.bounce_spoke == 0 then
+            local walls_here, given = 0, 0
+            for _, v in pairs(menu.spots) do
+                walls_here += 1
+                given += menu.GIVES[v.kind]
+            end
+            menu.gives = if walls_here > 0 then given / walls_here else 1
+            once("walls around", string.format("wall echo: %d walls in %d directions, gives back %.2f, height %s", walls_here, B.spokes, menu.gives,
+                if menu.height then string.format("%.1f m", menu.height) else "open or unknown"))
+            break
+        end
+    end
+end
+
+-- The ways this shot comes back to the ear: { later (metres), loud, x, y, z, twice }, first one first.
+function menu.ways(x, y, z, direct, other)
+    local B, out = menu.BOUNCE, {}
+    local function add(way, loud, px, py, pz, dull)
+        local later = way - direct
+        if later >= B.shortest and later <= B.longest then
+            out[#out + 1] = { later = later, loud = loud * (B.shortest / math.max(way, B.shortest)) ^ 0.6, x = px, y = py, z = pz, dull = dull or later > 60 } -- the air takes the high tones on a long way
+        end
+    end
+    for _, v in pairs(menu.spots) do
+        if clock - v.at < 25 and (v.ox - ear_x) ^ 2 + (v.oy - ear_y) ^ 2 < 144 then -- not from a place you left
+            local to = math.sqrt((v.x - x) ^ 2 + (v.y - y) ^ 2)
+            add(to + math.sqrt((v.x - ear_x) ^ 2 + (v.y - ear_y) ^ 2), (0.45 + 0.55 * v.facing) * menu.GIVES[v.kind], v.x, v.y, v.z, v.kind == "wood" or v.kind == "soft")
+            if v.x2 ~= nil and not other then
+                add(to + v.leg + math.sqrt((v.x2 - ear_x) ^ 2 + (v.y2 - ear_y) ^ 2), 0.7 * menu.GIVES[v.kind] * menu.GIVES[v.kind2], v.x2, v.y2, v.z, true)
+            end
+        end
+    end
+    -- The loudest first; one that comes at nearly the same moment as a louder one is not heard apart.
+    table.sort(out, function(a, b) return a.loud > b.loud end)
+    local kept = {}
+    for _, v in ipairs(out) do
+        local apart = #kept < (if other then 1 else B.own)
+        for _, k in ipairs(kept) do
+            if math.abs(k.later - v.later) < 11 then -- about 0.03 s
+                apart = false
+            end
+        end
+        if apart and other and hits(x, y, z + 0.8, v.x, v.y, v.z, menu.me or 0) then
+            apart = false -- that wall is not in sight of the shooter
+        end
+        if apart then
+            kept[#kept + 1] = v
+        end
+    end
+    return kept
+end
+
+-- A shot was played: plan what comes back. Never in a busy fight, the shots themselves go first.
+function menu.bounce(name, x, y, z, loud, other, short)
+    menu.armed = clock
+    local B = menu.BOUNCE
+    if not menu.wall_echo or SETS[name].keep or #active + #menu.returns >= (if other then B.others_busy else B.own_busy) or #menu.bounces >= B.queue then
+        return
+    end
+    -- In fast fire one per shot, and not after every shot.
+    if short and clock - (menu.bounced or -9) < 0.15 then
+        return
+    end
+    -- A big hall rings on: the sound goes back and forth many times.
+    if menu.where == "inside" and menu.size == "_in" and clock - (menu.rang or -9) >= (if short then 0.35 else 0.1) then
+        menu.rang = clock
+        -- A high hall rings more, open sides and soft walls less.
+        local open = 0
+        for i = 1, RAYS do
+            if menu.near ~= nil and menu.near[i] == false then
+                open += 1 / RAYS
+            end
+        end
+        local shape = (0.8 + 0.2 * math.clamp(((menu.height or 5) - 3) / 5, 0, 1)) * (1 - 0.6 * open) * (menu.gives or 1)
+        menu.bounces[#menu.bounces + 1] = { at = clock, file = name .. "_hal", count = 2, x = x, y = y, z = z, other = other,
+            loud = loud * B.hall * math.clamp(((menu.width or 20) - 10) / 22, 0.35, 1) * shape * (if short then 0.8 else 1) }
+        once("hall", string.format("big hall: rings on (about %.0f m wide)", menu.width or 0))
+    end
+    local ways = menu.ways(x, y, z, math.sqrt((x - ear_x) ^ 2 + (y - ear_y) ^ 2), other)
+    for i, v in ipairs(ways) do
+        if (short and i > 1) or #menu.bounces >= B.queue then
+            break
+        end
+        menu.bounced = clock
+        menu.bounces[#menu.bounces + 1] = { at = clock + v.later / 343, file = name .. (if v.dull then "_dfq" else "_dhq"),
+            count = math.min(3, SETS[name].close), x = v.x, y = v.y, z = v.z, loud = loud * B.loud * v.loud, other = other }
+    end
+    if #ways > 0 then
+        once("bounce " .. tostring(menu.where) .. tostring(other ~= nil), string.format("wall echo (%s): %d ways, first after %.2f s, last after %.2f s", menu.where or "outside",
+            #ways, math.min(ways[1].later, ways[#ways].later) / 343, math.max(ways[1].later, ways[#ways].later) / 343))
+    end
+end
+
+function menu.late_bounces(dt)
+    for i = #menu.returns, 1, -1 do
+        if clock >= menu.returns[i].ends then
+            table.remove(menu.returns, i)
+        end
+    end
+    for i = #menu.bounces, 1, -1 do
+        local v = menu.bounces[i]
+        if clock + dt / 2 >= v.at then -- the frame that is closest
+            table.remove(menu.bounces, i)
+            local volume = math.min(4, v.loud * menu.volume / 100)
+            if menu.wall_echo and volume >= 0.02 and #active + #menu.returns < (if v.other then menu.BOUNCE.others_busy else menu.BOUNCE.own_busy) and listen() then
+                local file = pick(v.file, v.count)
+                local ok, id = pcall(vise.audio.play_at, file, v.x, v.y, v.z, { volume = volume, near = 60, far = HEAR_FAR })
+                if ok and id ~= nil then
+                    menu.returns[#menu.returns + 1] = { id = id, ends = clock + seconds_of(file) }
+                end
+            end
+        end
+    end
+end
+
+-- Never let the wall echo stop the gun sounds: after a problem it rests for a while.
+function menu.safe(what, ...)
+    if clock < (menu.bounce_rest or 0) then
+        return
+    end
+    local fine, problem = pcall(what, ...)
+    if not fine then
+        menu.bounce_rest, menu.spots, menu.stood, menu.bounce_spoke = clock + 10, {}, nil, 0
+        menu.hush(0)
+        once("bounce problem", "wall echo: " .. tostring(problem))
+    end
 end
 
 local function feel_place(me)
@@ -928,7 +1222,7 @@ local shots = 0
 local others_count = 0
 local muted = {} -- guns of which the game's own sound is off
 -- Guns with a silencer: rifles by default, lighter for pistols, heavier for snipers and shotguns.
-local SIL_VOLUME = { demp = 1.5, demak = 1, dems = 0.79 }
+local SIL_VOLUME = { demp = 1.5, demak = 1, dems = 0.79, own = 1.7 }
 local SIL_KIND = { glockhd = "demp", p380x = "demp", p22x = "demp", coltx = "demp", smgx = "demp", p90x = "demp", revx = "demp",
     magx = "demak", deagx = "demak", br7x = "dems", sn308 = "dems", barrhd = "dems", pumpx = "dems", saigx = "dems", dblx = "dems" }
 inherit(SIL_KIND)
@@ -983,7 +1277,8 @@ local function shot(ped, weapon, other)
         local sx, sy, sz = coords(ped)
         if set ~= nil and sx ~= nil and listen() then
             local kind = SIL_KIND[name] or "demak"
-            if kind == "demak" then
+            local own = set.base ~= nil and not set.keep -- every gun has its own silenced sound
+            if kind == "demak" and not own then
                 add_echo(ped, weapon, sx, sy, sz, 0.3) -- a soft echo, as with the pistols
             end
             -- A single shot dies away slowly. In fast fire the shots are short, and only the last one rolls on.
@@ -998,9 +1293,17 @@ local function shot(ped, weapon, other)
                     inside = fine and his == "inside"
                 end
             end
-            local sil_loud = VOLUME * SIL_VOLUME[kind] * (0.94 + 0.12 * math.random())
-            play(pick(kind .. (if quick then "_close" elseif inside then "_binnen" else "_lang"), 4), sx, sy, sz + 0.5, sil_loud, 12, 120, if other then 3 else 5)
-            if quick then
+            local sil_loud = VOLUME * SIL_VOLUME[if own then "own" else kind] * (0.94 + 0.12 * math.random())
+            if own then
+                local room = if inside then "_si" else "_sb"
+                play(pick(name .. room .. (if quick then "q" else ""), math.min(4, set.close)), sx, sy, sz + 0.5, sil_loud, 12, 160, if other then 3 else 5)
+                if quick then
+                    rolls[ped] = { at = clock, name = name, room = room, x = sx, y = sy, z = sz + 0.5, importance = if other then 2 else 4, loud = sil_loud, near = 12, far = 160 }
+                end
+            else
+                play(pick(kind .. (if quick then "_close" elseif inside then "_binnen" else "_lang"), 4), sx, sy, sz + 0.5, sil_loud, 12, 120, if other then 3 else 5)
+            end
+            if quick and not own then
                 rolls[ped] = { at = clock, name = if inside then "demb" else "dem", x = sx, y = sy, z = sz + 0.5, importance = if other then 2 else 4, loud = sil_loud, near = 12, far = 120 }
             end
             once("silenced place " .. tostring(inside), "silenced shot " .. (if inside then "indoors" else "outside") .. ": " .. tostring(last_played))
@@ -1099,6 +1402,7 @@ local function shot(ped, weapon, other)
             -- Under a roof with an open side: the ceiling answers, and the rest rolls away outside.
             play(pick(name .. (if short then "_afq" else "_af"), math.min(4, set.close)), x, y, z + 0.5, loud * 1.15, FULL_UNTIL, HEAR_CLOSE, if other then 3 else 5)
             once("cover", "under a roof: " .. tostring(last_played))
+            menu.safe(menu.bounce, name, x, y, z, loud * 1.15, other, short)
             add_echo(ped, weapon, x, y, z, (if other then OTHERS_ECHO * away else 1) * 0.7, other ~= nil)
             if short then
                 rolls[ped] = { at = clock, name = name, x = x, y = y, z = z + 0.5, importance = if other then 2 else 4, loud = loud * 0.8 }
@@ -1109,6 +1413,7 @@ local function shot(ped, weapon, other)
             local size = menu.size or "_in"
             play(pick(name .. size .. (if short then "q" else ""), math.min(4, set.close)), x, y, z + 0.5, loud * INDOORS, FULL_UNTIL, HEAR_CLOSE, if other then 3 else 5)
             once("indoors" .. size, "indoors: " .. tostring(last_played))
+            menu.safe(menu.bounce, name, x, y, z, loud * INDOORS, other, short)
             if short and size ~= "_kl" then -- in a small room there is nothing left to roll on
                 rolls[ped] = { at = clock, name = name, x = x, y = y, z = z + 0.5, importance = if other then 2 else 4, loud = loud * INDOORS, room = size }
             end
@@ -1128,6 +1433,9 @@ local function shot(ped, weapon, other)
         local extra = if set.away ~= nil then AR_MID + (AR_FAR - AR_MID) * math.clamp((d - 40) / 80, 0, 1) else 1
         play(pick(name .. "_mc" .. tail, 2), x, y, z + 0.5, far_loud * math.sqrt(extra) * mid_part, 60, HEAR_FAR, rank)
         play(pick(name .. far_name .. tail, set.away or 2), x, y, z + 0.5, far_loud * extra * (if set.away ~= nil then crowd ^ ((AR_CROWD - 1) * math.clamp((d - 30) / 50, 0, 1)) else 1) * far_part, 60, HEAR_FAR, rank)
+        if set.base ~= nil and not set.keep and weapon ~= 1 and weapon ~= 2 and d < 60 then
+            menu.safe(menu.bounce, name, x, y, z, loud, other, short)
+        end
         if set.base ~= nil and short then
             rolls[ped] = { at = clock, name = name, x = x, y = y, z = z + 0.5, importance = if other then 2 else 4,
                 loud = math.max(loud * math.cos(t * math.pi / 2), far_loud * math.sin(t * math.pi / 2)) }
@@ -1769,6 +2077,11 @@ vise.on_tick(function(dt)
     late_shots()
     late_echoes()
     late_rolls()
+    if GUN_SET[weapon] ~= nil then
+        menu.armed = clock
+    end
+    menu.safe(menu.late_bounces, dt)
+    menu.safe(menu.scan, me)
     feel_place(me)
     feel_booms()
 
@@ -1848,6 +2161,23 @@ do
             pcall(menu.names_page.set_toggle, menu.names_page, "label", menu.show_label)
         end
     end
+    -- The sound that comes back from the walls.
+    local echo_ok, echo_kept = pcall(vise.storage.get, "wall_echo")
+    if echo_ok and type(echo_kept) == "boolean" then
+        menu.wall_echo = echo_kept
+    end
+    local function change_echo(value)
+        menu.wall_echo = value == true
+        menu.hush(0)
+        pcall(vise.storage.set, "wall_echo", menu.wall_echo)
+        log("menu: wall echo " .. (if menu.wall_echo then "on" else "off"))
+        if menu.echo_row ~= nil then
+            menu.echo_row.value = menu.wall_echo
+        end
+        if menu.names_page ~= nil then
+            pcall(menu.names_page.set_toggle, menu.names_page, "wall_echo", menu.wall_echo)
+        end
+    end
     local page_ok, page_problem = pcall(function()
         local UI = require("ui_kit")
         local screen
@@ -1857,6 +2187,7 @@ do
             UI.action("Normal volume (100%)", function() change(100) end, { desc = "Puts the slider back to 100%." }),
             UI.toggle("Original gun names", menu.original_names, change_names, { id = "guns_names", desc = "On: the game's own gun names. Off: the real ones. The sounds stay." }),
             UI.toggle("Show version text", menu.show_label, change_label, { id = "guns_label", desc = "The small text at the bottom left, so you see that the mod works." }),
+            UI.toggle("Wall echo", menu.wall_echo, change_echo, { id = "guns_echo", desc = "On: shots bounce off the walls around you. Works right away." }),
             -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
             UI.action("Get original guns back", function()
                 UI.alert({ title = "Get original guns back", body = "1. Close GTA.  2. Open Real Guns by Back2Back and click Get original guns back.  3. Start GTA again." })
@@ -1895,6 +2226,7 @@ do
         menu.slider = screen:list().rows[1] -- the kit keeps its own copy of the row
         menu.names_row = screen:list().rows[3]
         menu.label_row = screen:list().rows[4]
+        menu.echo_row = screen:list().rows[5]
         UI.mods_pad = nil -- no controller buttons: LB + RB is how the game changes the page of the weapon wheel
         UI.register("Guns Sound by Back2Back", screen, { desc = "Volume of the gun sounds, and how to get the original ones back." }) -- also in the shared Mods list (F7)
         UI.open_with(screen, { key = MENU_KEY })
@@ -1916,6 +2248,7 @@ do
         menu.names_page = page
         page:add_toggle("names", "Original gun names", "On: the game's own gun names. Off: the real ones. The sounds stay. No restart needed.", menu.original_names, change_names)
         page:add_toggle("label", "Show version text", "On: small text at the bottom left with the version, so you see that the mod works. Off: no text. No restart needed.", menu.show_label, change_label)
+        page:add_toggle("wall_echo", "Wall echo", "On: shots bounce off the walls around you. No restart needed.", menu.wall_echo, change_echo)
         -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
         page:add_action("original", "Get original guns name and sounds back", "Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns back, start GTA.", function()
             page:set_label("original", "Close GTA, open Real Guns by Back2Back, click the same button")
@@ -1984,6 +2317,7 @@ local function stop_on_pause()
     if menu.frames < 8 or vise.perf.now_ms() - menu.ticked < 150 then
         return
     end
+    menu.hush(0)
     if menu.frames == 8 or #active > 0 then
         local count = 0
         for i = #active, 1, -1 do
