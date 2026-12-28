@@ -4,6 +4,8 @@ Dynamic gun sounds and real weapon names for GTA VI (offline story mode).
 
 Based on and made with real gun sounds.
 
+![Realistic gun smoke](gun-smoke.jpg)
+
 - Gun sounds change with the room, the distance and the walls
 - Smoke from the barrel, and it keeps smoking for a moment after a long spray
 - 54 real weapon names and 21 real brands
