@@ -4,7 +4,7 @@
 -- Close by you hear the close recording, far away the far one, in between a mix.
 -- End : the menu Guns Sound by Back2Back.
 
-local VERSION = "11.23"
+local VERSION = "11.25"
 local SHOW_LABEL = true -- small text at the bottom left. The menu (END) can also hide it, and that choice wins
 local VOLUME = 1.0 -- everything together, 0 to 2
 local GUNS = 0.72 -- only the gunshots, not the echo, silenced guns or explosions
@@ -558,6 +558,22 @@ local told = {} -- shots written down per gun
 local menu = { volume = 100 } -- the menu in the game: loudness of all our sounds in percent, 100 is normal
 -- What comes back from the walls is kept apart: it never counts as a busy fight and always gives way to a real sound.
 menu.returns = {}
+-- While someone talks in a mission the guns are softer, so that you can hear it. menu.quiet goes from 1 to TALK and back.
+menu.TALK = 0.3
+menu.MISSION, menu.on_mission = 1.3, false -- how much louder guns are in a mission, over the music and the voices
+menu.TALK_ON = 0.6 -- seconds: between two sentences the guns stay soft
+menu.duck, menu.quiet, menu.listen_next, menu.talking, menu.scene = true, 1, 0, false, false
+menu.phones, menu.worn, menu.phones_next = true, false, 0
+menu.under, menu.UNDER = false, 0.8 -- is the camera under water, and how loud guns are then
+
+-- With headphones on, the game makes the world around you dull. Our sounds are not part of that, so they have a dull copy.
+function menu.heard(file, dull)
+    if not dull then
+        return file
+    end
+    local name = file:match("([%w_]+)%.wav$")
+    return if name ~= nil then (if menu.under then "real_guns_water/" else "real_guns_headset/") .. name .. ".opus" else file
+end
 function menu.hush(most)
     while #menu.returns > most do
         pcall(vise.audio.stop, table.remove(menu.returns, 1).id)
@@ -566,10 +582,40 @@ function menu.hush(most)
         menu.bounces = {}
     end
 end
+-- Your own shot: as far away as it was, but straight in front of the camera.
+function menu.centre(x, y, z)
+    local dx, dy = x - ear_x, y - ear_y
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d > 25 or menu.scene then
+        return x, y, z
+    end
+    local _, _, facing = try("CAMERA::GET_FINAL_RENDERED_CAM_ROT", "i32->v3", 2)
+    if type(facing) ~= "number" then
+        return x, y, z
+    end
+    if math.abs(facing) > 7 then
+        facing = math.rad(facing)
+    end
+    local fx, fy = -math.sin(facing), math.cos(facing)
+    if d > 1 then
+        once("middle", string.format("your own shot to the middle: it was %.0f degrees to the side at %.1f m", math.deg(math.atan2(dx * fy - dy * fx, dx * fx + dy * fy)), d))
+    end
+    d = math.max(d, 1)
+    return ear_x + fx * d, ear_y + fy * d, z
+end
 local function play(file, x, y, z, volume, near, far, importance)
-    volume = volume * menu.volume / 100
-    if volume < 0.02 then
-        return
+    menu.fresh = nil -- the sound that this call started
+    volume = volume * menu.volume / 100 * (if file:find("blast_", 1, true) then math.min(1, menu.quiet) else menu.quiet)
+    if volume < 0.02 or (menu.under and importance <= 4 and file:sub(-5) == ".opus") then
+        return -- under water there is no echo of the city: the ring is in the sound itself
+    end
+    if menu.middle then
+        local fine, cx, cy, cz = pcall(menu.centre, x, y, z)
+        if fine then
+            x, y, z = cx, cy, cz
+        else
+            once("centre", "to the middle: " .. tostring(cx))
+        end
     end
     local echoes_of_others = 0
     for i = #active, 1, -1 do
@@ -587,14 +633,27 @@ local function play(file, x, y, z, volume, near, far, importance)
         fight.refused = fight.refused + 1
         return
     end
+    if importance == 3 then
+        menu.fought = clock -- others are shooting
+    end
     local options = { volume = math.min(4, volume), near = near, far = far }
-    local ok, id = pcall(vise.audio.play_at, file, x, y, z, options)
+    local dull = (menu.worn or menu.under) and file:find("blast_dive", 1, true) == nil
+    if menu.under and dull then
+        options.volume = options.volume * menu.UNDER
+    end
+    local sound = menu.heard(file, dull)
+    local ok, id = pcall(vise.audio.play_at, sound, x, y, z, options)
+    if not ok and dull then
+        once("headphones", "headphones: " .. sound .. " not played (" .. tostring(id) .. "), normal sound instead")
+        dull, sound = false, file
+        ok, id = pcall(vise.audio.play_at, sound, x, y, z, options)
+    end
     if ok and id == nil and #menu.returns > 0 then
         menu.hush(0)
-        ok, id = pcall(vise.audio.play_at, file, x, y, z, options)
+        ok, id = pcall(vise.audio.play_at, sound, x, y, z, options)
     end
     if ok and id == nil and make_room() then
-        ok, id = pcall(vise.audio.play_at, file, x, y, z, options)
+        ok, id = pcall(vise.audio.play_at, sound, x, y, z, options)
     end
     if not ok or id == nil then
         refused = refused + 1
@@ -606,8 +665,9 @@ local function play(file, x, y, z, volume, near, far, importance)
     end
     last_played = file
     active[#active + 1] = { id = id, ends = clock + seconds_of(file), importance = importance,
-        start = clock, length = seconds_of(file), volume = math.min(4, volume),
-        file = file, x = x, y = y, z = z, near = near, far = far }
+        start = clock, length = seconds_of(file), volume = options.volume,
+        file = file, dull = dull, x = x, y = y, z = z, near = near, far = far }
+    menu.fresh = active[#active]
     fight.played = fight.played + 1
     fight.most = math.max(fight.most, #active)
 end
@@ -800,7 +860,7 @@ function menu.look(me)
         local sure = if want == "inside" then 2 else 3
         -- A building with open sides is a close call: walking past the openings it would go back and forth. So that takes longer, and going back in as well.
         local close_call = (menu.where == "inside" and want == "cover" and closed >= 6 and menu.open_row <= 5) or (menu.where == "cover" and want == "inside" and closed <= 10)
-        if close_call and (want == "cover" or (menu.changed ~= nil and clock - menu.changed < 20)) then
+        if close_call and (want == "cover" or (menu.moved ~= nil and clock - menu.moved < 20)) then
             sure = 10
         end
         if menu.where == nil or menu.doubt >= sure then
@@ -808,7 +868,7 @@ function menu.look(me)
                 menu.measure(x, y, z, me)
             end
             if menu.where ~= nil and want ~= nil then
-                menu.changed = clock
+                menu.moved = clock
             end
             menu.where, menu.doubt = want, 0
             log(string.format("you are %s (%d of %d sides closed, roof %s)", if want == "cover" then "under a roof with an open side" else want or "outside", closed, RAYS, tostring(roof)))
@@ -829,8 +889,25 @@ function menu.settle()
 end
 
 -- Is there a wall between you and this shooter, with one of you inside? "_df": a wall, dull. "_dh": something in between, but also an opening or only glass.
+function menu.reach(x, y, z) -- metres from the player himself; the camera can hang far behind him
+    if menu.x == nil then
+        return 99
+    end
+    return math.sqrt((x - menu.x) ^ 2 + (y - menu.y) ^ 2 + (z + 0.8 - menu.z) ^ 2)
+end
+-- A film scene where the camera is not with the player in a building: then we do not know what is around the camera.
+function menu.staged()
+    if not menu.scene then
+        return false
+    end
+    return menu.where ~= "inside" or menu.x == nil or math.sqrt((ear_x - menu.x) ^ 2 + (ear_y - menu.y) ^ 2 + (ear_z - menu.z) ^ 2) > 12
+end
 function menu.between(ped, x, y, z, d, his)
     local both = menu.where == "inside" and his == "inside"
+    local reach = menu.reach(x, y, z)
+    if reach <= 2.5 or (both and reach <= 5) then
+        return nil -- right in front of you: a door or a gun between you is no wall
+    end
     if menu.x == nil or (menu.where ~= "inside" and his ~= "inside") or (both and d <= 5) then
         return nil
     end
@@ -1116,10 +1193,10 @@ function menu.late_bounces(dt)
         local v = menu.bounces[i]
         if clock + dt / 2 >= v.at then -- the frame that is closest
             table.remove(menu.bounces, i)
-            local volume = math.min(4, v.loud * menu.volume / 100)
-            if menu.wall_echo and volume >= 0.02 and #active + #menu.returns < (if v.other then menu.BOUNCE.others_busy else menu.BOUNCE.own_busy) and listen() then
+            local volume = math.min(4, v.loud * menu.volume / 100 * menu.quiet) * (if menu.under then menu.UNDER else 1)
+            if menu.wall_echo and not menu.under and volume >= 0.02 and #active + #menu.returns < (if v.other then menu.BOUNCE.others_busy else menu.BOUNCE.own_busy) and listen() then
                 local file = pick(v.file, v.count)
-                local ok, id = pcall(vise.audio.play_at, file, v.x, v.y, v.z, { volume = volume, near = 60, far = HEAR_FAR })
+                local ok, id = pcall(vise.audio.play_at, menu.heard(file, menu.worn or menu.under), v.x, v.y, v.z, { volume = volume, near = 60, far = HEAR_FAR })
                 if ok and id ~= nil then
                     menu.returns[#menu.returns + 1] = { id = id, ends = clock + seconds_of(file) }
                 end
@@ -1184,7 +1261,10 @@ local function play_echo(e, final)
     e.waiting, e.last = nil, clock
     if listen() then
         local kind = if final and w.importance == 2 then ECHO_PREFIX elseif busy(if w.importance == 1 then BUSY_OTHERS else BUSY_OWN) then ECHO_SHORT else ECHO_PREFIX
+        local before = menu.middle
+        menu.middle = w.importance == 2 -- yours
         play(pick(kind[place] .. w.name, 2), w.x, w.y, w.z, VOLUME * ECHO * ECHO_PLACE[place] * w.loud, 60, HEAR_FAR, w.importance)
+        menu.middle = before
     end
 end
 
@@ -1251,7 +1331,9 @@ local function late_rolls()
                 if r.importance == 2 then
                     others_roll.at, others_roll.loud = clock, r.loud
                 end
+                menu.middle = r.importance == 4 -- yours
                 play(pick(r.name .. (if r.room then r.room .. "r" else "_rol"), 2), r.x, r.y, r.z, r.loud, r.near or 60, r.far or HEAR_FAR, r.importance)
+                menu.middle = false
                 once("roll", "echo after fast fire: " .. tostring(last_played))
             end
         end
@@ -1263,7 +1345,29 @@ local function late_rolls()
     end
 end
 
-local function shot(ped, weapon, other)
+-- Every silenced shot of yours is the whole recording. In fast fire the one before the last stops as soon as the next bang
+-- covers it, so the last shot always dies away by itself: also when the game stutters.
+menu.ringing = {}
+function menu.ring(fresh, quick)
+    if fresh == nil then
+        return -- not played: then nothing may stop either
+    end
+    local list = menu.ringing
+    if not quick then
+        table.clear(list)
+    end
+    list[#list + 1] = fresh
+    while #list > 2 do
+        local old = table.remove(list, 1)
+        local at = table.find(active, old)
+        if at ~= nil then
+            table.remove(active, at)
+            pcall(vise.audio.stop, old.id)
+        end
+    end
+end
+
+function menu.shoot(ped, weapon, other)
     local name = GUN_SET[weapon]
     if other and name == "m4x" then
         name = "m4y"
@@ -1294,9 +1398,24 @@ local function shot(ped, weapon, other)
                 end
             end
             local sil_loud = VOLUME * SIL_VOLUME[if own then "own" else kind] * (0.94 + 0.12 * math.random())
+            if other and not menu.staged() then
+                local far = menu.reach(sx, sy, sz)
+                sil_loud = sil_loud * (8 / math.max(far, 8)) ^ 0.4
+                local fine, wall = pcall(menu.between, ped, sx, sy, sz, far, if inside then "inside" else false)
+                if fine and wall ~= nil then
+                    sil_loud = sil_loud * (if wall == "_df" then 0.35 else 0.6)
+                end
+            end
             if own then
                 local room = if inside then "_si" else "_sb"
+                local fast = quick
+                if not other and not busy(BUSY_OWN) then
+                    quick = false
+                end
                 play(pick(name .. room .. (if quick then "q" else ""), math.min(4, set.close)), sx, sy, sz + 0.5, sil_loud, 12, 160, if other then 3 else 5)
+                if not other and not quick then
+                    menu.ring(menu.fresh, fast)
+                end
                 if quick then
                     rolls[ped] = { at = clock, name = name, room = room, x = sx, y = sy, z = sz + 0.5, importance = if other then 2 else 4, loud = sil_loud, near = 12, far = 160 }
                 end
@@ -1319,8 +1438,32 @@ local function shot(ped, weapon, other)
     if not other and (weapon == 1 or weapon == 2) then
         d = math.min(d, 5) -- the camera hangs far behind a vehicle, but it is your own gun
     end
+    local flyer = other and weapon == 1 and menu.flyer == ped
+    if flyer and not menu.scene and d < 200 then
+        local near = math.max(8, d / 5) -- 50 m sounds like 10 m, from the same side
+        if d > near then
+            x, y, z = ear_x + (x - ear_x) * near / d, ear_y + (y - ear_y) * near / d, ear_z + (z - ear_z) * near / d
+            d = near
+        end
+    end
+    if menu.scene and other and weapon == 1 and d < 150 then
+        if d > 8 then -- from the same side, but not further away at every other camera
+            x, y, z = ear_x + (x - ear_x) * 8 / d, ear_y + (y - ear_y) * 8 / d, ear_z + (z - ear_z) * 8 / d
+        end
+        d = 8
+    end
+    if menu.staged() and d < 80 then
+        d = math.min(d, 15) -- the camera of a film scene jumps around: these people are the ones you look at
+    end
     local crowd = if other then math.sqrt(math.min(1, 6 / math.max(#active, 1))) else 1
-    local away = if other then (8 / math.max(d, 8)) ^ 0.4 * crowd else 1
+    local reach = if other then menu.reach(x, y, z) else 0
+    if (menu.scene or flyer) and other and weapon == 1 then
+        crowd, reach = 1, 6
+    end
+    if other and reach < 15 then
+        crowd = crowd + (1 - crowd) * math.clamp((15 - reach) / 9, 0, 1) -- within 6 metres at full loudness, however busy it is
+    end
+    local away = if other then (8 / math.max(math.min(d, reach + 2), 8)) ^ 0.4 * crowd else 1
     if set == nil then
         add_echo(ped, weapon, x, y, z, if other then OTHERS_ECHO * away else 1, other ~= nil)
         return
@@ -1347,13 +1490,33 @@ local function shot(ped, weapon, other)
         end
     end
     -- From far you hear a short sharp crack and then the dull roll; behind the gun only the roll.
+    if flyer then
+        t, u = 0, 0
+    end
     local far_name = if side == "away from you" then "_vd" else "_vs"
     side = side .. (if u > 0.5 then ", far sound" elseif t > 0.5 then ", mid sound" else ", close sound")
     local loud = VOLUME * GUNS * set.volume * (if other then OTHERS * away * (set.others or 1) else 1) * (0.94 + 0.12 * math.random())
+    if other and weapon == 1 then -- a mounted gun
+        loud = loud * 2.2 / math.max(crowd, 0.45) * math.max(crowd, 0.8) * (if menu.scene or flyer then 1.8 else 1)
+        if flyer then
+            loud = math.min(loud, menu.FLYER) / math.max(menu.quiet, 0.05) -- the same loudness, whether people talk or not
+            local key = if menu.scene then "flyer film" else "flyer"
+            once(key, string.format("helicopter gun of someone else, film scene %s: loudness %.2f, sounds like %.0f m, talking factor %.2f", tostring(menu.scene), loud * menu.quiet, d, menu.quiet))
+        end
+        if menu.scene then
+            once("film gun", string.format("film scene: heavy gun, loudness %.2f, %d sounds", loud * menu.quiet, #active))
+        end
+    end
+    if not other and weapon == 1 then
+        loud = loud * 3.2
+        once("own mounted", string.format("your vehicle gun, loudness %.2f", loud * menu.quiet))
+    end
+    local against = if other and not menu.scene then math.clamp((2.5 - reach) / 1.3, 0, 1) else 0 -- 1: someone fires while you hold on to him
+    loud = loud * (1 + 0.8 * against)
     -- Equal power, so the loudness has no dip halfway.
     local rapid = set.base ~= nil and clock - (last_shot[ped] or -9) < RAPID
     last_shot[ped] = clock
-    local short = rapid or busy(if other then BUSY_OTHERS else BUSY_OWN)
+    local short = rapid or ((menu.scene or flyer) and weapon == 1) or busy(if other then BUSY_OTHERS else BUSY_OWN)
     local function fire()
         if not listen() then
             return
@@ -1370,11 +1533,15 @@ local function shot(ped, weapon, other)
                 end
             end
         end
-        if other and set.base ~= nil and weapon ~= 1 and weapon ~= 2 then
+        if other and not menu.staged() and set.base ~= nil and weapon ~= 1 and weapon ~= 2 then
             local fine, kind = pcall(menu.between, ped, x, y, z, d, where or nil)
             if not fine then
                 once("between", "looking for a wall: " .. tostring(kind))
             elseif kind ~= nil then
+                if menu.scene and (menu.scene_told or 0) < 5 then
+                    menu.scene_told = (menu.scene_told or 0) + 1
+                    log(string.format("film scene: shooter at %.0f m, %s, behind a wall: dull", d, where or "outside"))
+                end
                 play(pick(name .. kind .. (if short then "q" else ""), math.min(3, set.close)), x, y, z + 0.5, loud * (if kind == "_df" then 0.45 else 0.65), FULL_UNTIL, HEAR_FAR, 3)
                 once("wall" .. kind, "behind a wall: " .. tostring(last_played))
                 return
@@ -1412,7 +1579,14 @@ local function shot(ped, weapon, other)
         if where == "inside" then
             local size = menu.size or "_in"
             play(pick(name .. size .. (if short then "q" else ""), math.min(4, set.close)), x, y, z + 0.5, loud * INDOORS, FULL_UNTIL, HEAR_CLOSE, if other then 3 else 5)
+            if against > 0.5 then
+                play(pick(name .. (if short then "_quick" else "_close"), set.close), x, y, z + 0.5, loud * 0.8, FULL_UNTIL, HEAR_CLOSE, 3) -- the sharp crack on top
+            end
             once("indoors" .. size, "indoors: " .. tostring(last_played))
+            if other and reach < 5 and (menu.close_told or 0) < 20 then
+                menu.close_told = (menu.close_told or 0) + 1
+                log(string.format("right next to you (%.1f m, camera %.1f m): %s, loudness %.2f, %d sounds", reach, d, tostring(last_played), loud * INDOORS * menu.quiet, #active))
+            end
             menu.safe(menu.bounce, name, x, y, z, loud * INDOORS, other, short)
             if short and size ~= "_kl" then -- in a small room there is nothing left to roll on
                 rolls[ped] = { at = clock, name = name, x = x, y = y, z = z + 0.5, importance = if other then 2 else 4, loud = loud * INDOORS, room = size }
@@ -1441,7 +1615,7 @@ local function shot(ped, weapon, other)
                 loud = math.max(loud * math.cos(t * math.pi / 2), far_loud * math.sin(t * math.pi / 2)) }
         end
     end
-    if other and d > 40 and #late_list < 60 then
+    if other and d > 40 and not menu.scene and #late_list < 60 then
         late_list[#late_list + 1] = { at = clock + (d - 40) / 343, fire = fire }
     else
         fire()
@@ -1456,9 +1630,18 @@ local function shot(ped, weapon, other)
     shots = shots + 1
     told[name] = (told[name] or 0) + 1
     if told[name] <= 3 or shots % 50 == 0 then
-        log(string.format("shot %d: %s at %.0f m, ours %s, played %s, original %s", shots, name, d,
-            "on", last_played,
+        log(string.format("shot %d: %s at %.0f m, ours %s, played %s, loudness now %.2f, original %s", shots, name, d,
+            "on", last_played, loud * menu.quiet,
             if next(muted) ~= nil then "off" else "on"))
+    end
+end
+
+local function shot(ped, weapon, other)
+    menu.middle = not other
+    local fine, why = pcall(menu.shoot, ped, weapon, other)
+    menu.middle = false
+    if not fine then
+        once("shot failed", "a shot went wrong: " .. tostring(why)) -- one bad shot must not stop the whole mod
     end
 end
 
@@ -1525,6 +1708,129 @@ local function nearby(me)
         end
     end
     return out
+end
+
+-- Film scenes. The list around the player can miss the people in front of the camera, so there we also ask the people we
+-- did find who is near them.
+menu.scene_notes, menu.crowd_now = 0, {}
+function menu.scene_people(me)
+    local out, seen = {}, {}
+    local function add(list)
+        for _, h in ipairs(list) do
+            if #out < 40 and h ~= me and not seen[h] then
+                seen[h] = true
+                out[#out + 1] = h
+            end
+        end
+    end
+    add(nearby(me))
+    for i = 1, math.min(#out, 5) do
+        add(nearby(out[i]))
+    end
+    return out
+end
+-- Does someone near you really say something now, so that there is a subtitle? The game calls a conversation "playing" for minutes, also in silence.
+function menu.speaks()
+    local me = try("PLAYER::PLAYER_PED_ID", "->h")
+    if me == nil or not valid(me) then
+        return false
+    end
+    -- Only the story: not in free roam and never with the police after you. What cops and people in the street shout does not count.
+    local known, mission = pcall(vise.gameui.mission_flag)
+    if not known or mission ~= true or (tonumber(try("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", me)) or 0) > 0 then
+        return false
+    end
+    if try("AUDIO::IS_SCRIPTED_SPEECH_PLAYING", "h->b", me) == true then
+        return true
+    end
+    for i, h in ipairs(nearby(me)) do
+        if i > 14 then
+            break
+        end
+        if valid(h) and try("AUDIO::IS_SCRIPTED_SPEECH_PLAYING", "h->b", h) == true then
+            return true
+        end
+    end
+    return false
+end
+-- Is a film scene on, and is someone talking? Asked ten times a second.
+function menu.situation(dt)
+    if clock >= menu.listen_next then
+        menu.listen_next = clock + 0.1
+        if clock >= menu.phones_next then
+            menu.phones_next = clock + 1
+            local known, flag = pcall(vise.gameui.mission_flag)
+            local on = known and flag == true
+            if on ~= menu.on_mission then
+                menu.on_mission = on
+                log(if on then "mission: guns a little louder" else "no mission: guns normal")
+            end
+            local me = if menu.phones then try("PLAYER::PLAYER_PED_ID", "->h") else nil
+            local worn = me ~= nil and valid(me) and try("PED::_IS_PED_WEARING_ITEM_IN_CATEGORY", "h,u32->b", me, vise.joaat("headphones")) == true
+            if worn ~= menu.worn then
+                menu.worn = worn
+                log(if worn then "headphones on: guns duller" else "headphones off: guns normal")
+            end
+        end
+        if listen() then
+            local cell = buffer.create(16)
+            local wet = try("WATER::GET_WATER_HEIGHT", "v3,buf->b", ear_x, ear_y, ear_z + 1, cell) == true
+            local deep = if wet then buffer.readf32(cell, 0) - ear_z else 0
+            local under = deep > (if menu.under then 0.05 else 0.3)
+            if under then -- a cellar below sea level is not the sea
+                local me = try("PLAYER::PLAYER_PED_ID", "->h")
+                under = me ~= nil and valid(me) and try("ENTITY::IS_ENTITY_IN_WATER", "h->b", me) == true
+            end
+            local dived = false
+            if not under then
+                local me = try("PLAYER::PLAYER_PED_ID", "->h")
+                dived = me ~= nil and valid(me) and try("PED::IS_PED_SWIMMING_UNDER_WATER", "h->b", me) == true
+                under = dived
+            end
+            if under ~= menu.under then
+                menu.under = under
+                if under then -- the long echoes of above the water stop here
+                    menu.hush(0)
+                    for i = #active, 1, -1 do
+                        if active[i].importance <= 2 then
+                            pcall(vise.audio.stop, active[i].id)
+                            table.remove(active, i)
+                        end
+                    end
+                end
+                menu.dives = (menu.dives or 0) + 1
+                if menu.dives <= 20 then
+                    log(if under then string.format("under water (camera %.1f m, seen by %s): sounds of under water", deep, if dived then "diving" else "camera") else "above water: guns normal")
+                end
+            end
+        end
+        local scene = try("ANIMSCENE::_IS_CUTSCENE_PLAYING", "->b") == true
+        if scene ~= menu.scene then
+            menu.scene, menu.scene_gun = scene, nil
+            menu.scene_shots = if scene then 0 else menu.scene_shots
+            menu.changed = true
+            menu.scene_told, menu.scene_notes, menu.my_notes = 0, math.min(menu.scene_notes, 40), 0
+            menu.gunner_notes, menu.watch_notes, menu.fire_notes = math.min(menu.gunner_notes or 0, 20), 0, 0
+            log("film scene " .. (if scene then "starts" else "over, shots of others: " .. tostring(menu.scene_shots)))
+        end
+        -- In a film scene the shots belong to the story: there they stay as they are.
+        local talking = menu.duck and not scene and try("AUDIO::_IS_ANY_SCRIPTED_CONVERSATION_PLAYING", "b->b", false) == true and clock - (menu.fought or -99) > 8 and menu.speaks()
+        if talking then
+            menu.talked = clock
+        elseif menu.duck and not scene and clock - (menu.talked or -9) < menu.TALK_ON and clock - (menu.fought or -99) > 8 then
+            talking = true
+        end
+        if talking ~= menu.talking then
+            local lasted = clock - (menu.talk_start or clock)
+            menu.talking, menu.talk_start = talking, clock
+            menu.talks = (menu.talks or 0) + (if talking then 1 else 0)
+            if menu.talks <= 60 then
+                log(if talking then "someone talks: guns softer" else string.format("talking over after %.0f s: guns normal", lasted))
+            end
+        end
+    end
+    local want = (if menu.talking and clock - (menu.talk_start or clock) < 180 then menu.TALK else 1) * (if menu.on_mission then menu.MISSION else 1)
+    menu.quiet += (want - menu.quiet) * (1 - math.exp(-(if menu.talking then 12 else 2.5) * dt))
 end
 
 -- Explosions: the sound travels, so a far one is heard later, deeper and longer.
@@ -1803,6 +2109,9 @@ local function bullet_past(h, weapon, me)
 end
 
 -- Guns on vehicles and sentry guns: the game uses its machine gun sounds for them, and those are silent.
+menu.FLYER = 2.2 -- loudness of a helicopter gun of someone else; at 4 it pushes the rest of the game away
+menu.DOOR_GUN = { [0x5AAE9333] = true } -- the machine gun in the door of a helicopter: sounds like the heavy gun on a car
+menu.ROCKETS = { [0x750A50D2] = true, [0x4E585B87] = true }
 local AIR, AIR_BEAT = 2, 0.12 -- guns on helicopters and planes: a roar, in overlapping pieces
 local MOUNTED, MOUNTED_BEAT = 1, if ALT_SOUNDS then 0.116 else 0.095 -- our own number for them, and the seconds between two shots
 local OWN_SOUND = { [0x7115D13A] = true, [0x1FEF3CBD] = true, [0x9A605B86] = true, [0xF591E1D5] = true } -- launchers and the taser keep the game's sound
@@ -1838,6 +2147,46 @@ local function note(h, weapon, shooting, riding)
     once(key, string.format("mounted check: weapon 0x%08X, shooting %s, in vehicle %s, %.0f m, vehicle gun %s", weapon, tostring(shooting), tostring(riding), d, extra))
 end
 
+-- The gun for a shot in a film scene when the game does not tell which one: the last one seen in the scene, or else the last one fired.
+function menu.prop_gun(own)
+    return own or menu.scene_gun or menu.last_gun or 0x5875B5DC
+end
+-- In a film scene: someone falls dead by a gun, and no shot was heard. Then it is played after all.
+function menu.fallen(h, s, me)
+    local dead = try("ENTITY::IS_ENTITY_DEAD", "h->b", h) == true or try("PED::IS_PED_FATALLY_INJURED", "h->b", h) == true
+    local before = s.dead
+    s.dead = dead
+    if not dead or before ~= false then
+        return
+    end
+    local cause = tonumber(try("PED::GET_PED_CAUSE_OF_DEATH", "h->u32", h)) or 0
+    local quiet = clock - (menu.scene_heard or -9)
+    log(string.format("film scene: someone falls dead, by 0x%08X (%s), last shot %.1f s ago", cause, tostring(GUN_SET[cause] or "no gun of ours"), math.min(quiet, 99)))
+    if GUN_SET[cause] == nil or quiet < 0.7 then
+        return
+    end
+    local by = try("PED::GET_PED_SOURCE_OF_DEATH", "h->h", h)
+    if by == nil or not valid(by) or by == h then
+        by = me
+    end
+    menu.scene_heard = clock
+    shot(by, cause, if by == me then nil else "fall")
+end
+
+-- True when a bullet of this person left just now: the time since the last shot jumps back, or there are more bullets in the air.
+function menu.fires(h, s)
+    local since = tonumber(try("PED::TIME_SINCE_PED_LAST_SHOT", "h->f32", h))
+    local flying = tonumber(try("PED::_GET_NUM_ACTIVE_BULLETS_FOR_PED", "h->u32", h))
+    local by_time = since ~= nil and s.since ~= nil and since < s.since - 0.001
+    local by_bullets = flying ~= nil and s.bullets ~= nil and flying > s.bullets and flying < 1000
+    s.since, s.bullets = since, flying
+    if (by_time or by_bullets) and (menu.fire_notes or 0) < 25 then
+        menu.fire_notes = (menu.fire_notes or 0) + 1
+        log(string.format("gunner fires: time %s (%.3f), bullets %s (%d), vehicle gun 0x%08X, hand 0x%08X, film scene %s", tostring(by_time), since or -1, tostring(by_bullets), flying or -1, s.gun_on or 0, weapon_of(h), tostring(menu.scene)))
+    end
+    return by_time or by_bullets
+end
+
 -- One other person. Counts bullets where the game shows them.
 local function watch(h, s, me)
     local shooting = try("PED::IS_PED_SHOOTING", "h->b", h) == true
@@ -1845,11 +2194,47 @@ local function watch(h, s, me)
         s.look = clock + 0.5
         s.riding = in_vehicle(h)
         s.flying = s.riding and in_aircraft(h)
+        s.gun_on = nil
+        local held = weapon_of(h)
+        if held == 0xD1882243 or held == 0xF2FB85F4 then
+            local gun = try("WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX", "h,i32->h", h, 0)
+            if valid(gun) and s.hushed ~= gun then
+                s.hushed = gun
+                try("AUDIO::_SET_ENTITY_AUDIO_EMITTER_ENABLED", "h,b->", gun, false)
+            end
+        end
+        if s.riding then
+            local out = buffer.create(16)
+            if try("WEAPON::GET_CURRENT_PED_VEHICLE_WEAPON", "h,buf->b", h, out) == true then
+                s.gun_on = buffer.readu32(out, 0)
+            end
+        end
         if s.riding and try("PED::IS_PED_IN_COMBAT", "h,h->b", h, me) == true then
             note(h, weapon_of(h), shooting, true)
         end
     end
-    if shooting then
+    if s.riding then
+        local fine, fires = pcall(menu.fires, h, s)
+        if not fine then
+            once("fires", "bullets of a gunner: " .. tostring(fires))
+        elseif fires and not shooting then
+            shooting = true
+        end
+        if s.gun_on ~= nil and clock >= (s.tell or 0) and (menu.watch_notes or 0) < 40 then
+            s.tell, menu.watch_notes = clock + 2, (menu.watch_notes or 0) + 1
+            log(string.format("gunner: vehicle gun 0x%08X, shooting %s, last shot %s s ago, %s bullets in the air, film scene %s", s.gun_on, tostring(shooting), tostring(s.since), tostring(s.bullets), tostring(menu.scene)))
+        end
+    end
+    if menu.scene and s.gun_on ~= nil and (menu.gunner_notes or 0) < 40 then
+        local note = string.format("0x%08X shooting %s", s.gun_on, tostring(shooting))
+        if note ~= s.gunner_note then
+            s.gunner_note = note
+            menu.gunner_notes = (menu.gunner_notes or 0) + 1
+            local gx, gy, gz = coords(h)
+            log(string.format("film scene: gunner %s, aircraft %s, %.0f m, %d people seen", note, tostring(s.flying), if gx == nil then -1 else math.sqrt((gx - ear_x) ^ 2 + (gy - ear_y) ^ 2 + (gz - ear_z) ^ 2), #menu.crowd_now))
+        end
+    end
+    if shooting or menu.scene then -- in a film scene a gun can lose bullets while the game does not call it shooting
         s.busy = clock
     end
     if s.busy == nil or clock - s.busy > 1 then
@@ -1858,11 +2243,25 @@ local function watch(h, s, me)
     end
     local weapon = weapon_of(h)
     local clip = clip_of(h)
+    if menu.scene then
+        if GUN_SET[weapon] ~= nil then
+            s.gun, menu.scene_gun = weapon, weapon
+        elseif shooting and not s.riding and ECHO_SET[weapon] == nil and not OWN_SOUND[weapon] then
+            weapon, clip = menu.prop_gun(s.gun), nil -- the gun is only a prop of the scene: the last one we saw
+        end
+        -- For the log: what does the game tell about the people in a scene?
+        if menu.scene_notes < 60 and (weapon ~= s.told_gun or (shooting and not s.told_shot)) and ((weapon ~= 0 and weapon ~= 0x5595784F) or shooting) then -- 0x5595784F: empty hands
+            s.told_gun, s.told_shot = weapon, shooting or s.told_shot
+            menu.scene_notes += 1
+            log(string.format("film scene: someone with 0x%08X (%s), clip %s, shooting %s", weapon, tostring(GUN_SET[weapon] or "no gun of ours"), tostring(clip), tostring(shooting)))
+        end
+    end
     if GUN_SET[weapon] == nil and ECHO_SET[weapon] == nil and not OWN_SOUND[weapon] then
         if shooting then
             note(h, weapon, true, s.riding == true)
         end
-        weapon, clip = if ALT_SOUNDS and s.flying then AIR else MOUNTED, nil
+        local rocket = s.gun_on ~= nil and menu.ROCKETS[s.gun_on] == true
+        weapon, clip = if rocket then 0x1FEF3CBD elseif ALT_SOUNDS and s.flying and not menu.DOOR_GUN[s.gun_on or 0] then AIR else MOUNTED, nil
         -- Throwing an apple or a grenade also counts as shooting, for a moment and with empty hands.
         -- A mounted gun shoots on and on, so it only counts from a tenth of a second.
         if shooting then
@@ -1871,7 +2270,7 @@ local function watch(h, s, me)
             end
             s.burst_last = clock
         end
-        if not s.flying and (s.burst == nil or clock - s.burst < menu.THROW) then
+        if not s.flying and not rocket and (s.burst == nil or clock - s.burst < menu.THROW) then
             s.weapon, s.clip, s.shooting = 0, nil, false
             return
         end
@@ -1902,8 +2301,20 @@ local function watch(h, s, me)
         end
     end
     s.weapon, s.clip, s.shooting = weapon, clip, shooting
+    local steady = weapon == MOUNTED and s.flying
+    menu.flyer = if steady then h else nil
+    if steady then -- the game says it frame by frame, and at 35 frames that is uneven
+        if shooting then
+            s.hold = clock
+        end
+        how = if clock - (s.hold or -9) < 0.22 and clock - s.last >= MOUNTED_BEAT then "rhythm" else nil
+    end
     if how ~= nil and clock - s.last >= MIN_GAP then
-        s.last = clock
+        s.last = if steady and clock - s.last < 2 * MOUNTED_BEAT then s.last + MOUNTED_BEAT else clock
+        if menu.scene then
+            menu.scene_shots = (menu.scene_shots or 0) + 1
+            menu.scene_heard = clock
+        end
         shot(h, weapon, how)
         if weapon == AIR or weapon == MOUNTED then
             once("mounted sound " .. weapon, "vehicle gun of someone else: " .. (if weapon == AIR then "fast gun (aircraft)" else "heavy gun") .. ", played " .. tostring(last_played))
@@ -1913,7 +2324,7 @@ local function watch(h, s, me)
 end
 
 -- The player's own guns on a jet, helicopter or other vehicle.
-local NOT_A_GUN = { [0x750A50D2] = true } -- the rockets of the Buzzard keep the sound of the game
+local NOT_A_GUN = { [0x750A50D2] = true, [0x4E585B87] = true } -- the rockets of the Buzzard keep the sound of the game
 local ride = { look = -1, gun = nil, air = false, last = -1, clip = nil, still = 0, notes = 0, note = "" }
 -- True when the player shoots with the gun of the vehicle, so not with the gun in the hand.
 local function own_vehicle_gun(me, hand)
@@ -1971,9 +2382,10 @@ local function own_vehicle_gun(me, hand)
         end
     end
     ride.rocket = shooting
-    if shooting and not NOT_A_GUN[ride.gun or 0] and clock - ride.last >= (if ride.air then AIR_BEAT else MOUNTED_BEAT) then
+    local roar = ride.air and not menu.DOOR_GUN[ride.gun or 0]
+    if shooting and not NOT_A_GUN[ride.gun or 0] and clock - ride.last >= (if roar then AIR_BEAT else MOUNTED_BEAT) then
         ride.last = clock
-        shot(me, if ride.air then AIR else MOUNTED)
+        shot(me, if roar then AIR else MOUNTED)
     end
     return ride.gun ~= nil or shooting
 end
@@ -2043,7 +2455,25 @@ vise.on_tick(function(dt)
         menu.welcome(dt)
     end
 
+    local seen_ok, seen_problem = pcall(menu.situation, dt)
+    if not seen_ok then
+        once("situation", "film scenes and talking: " .. tostring(seen_problem))
+    end
     local weapon = weapon_of(me)
+    if menu.scene then
+        local fires = try("PED::IS_PED_SHOOTING", "h->b", me) == true
+        if (weapon ~= menu.my_gun or (fires and not menu.my_fire)) and (menu.my_notes or 0) < 15 then
+            menu.my_notes = (menu.my_notes or 0) + 1
+            log(string.format("film scene: you with 0x%08X (%s), clip %s, shooting %s", weapon, tostring(GUN_SET[weapon] or "no gun of ours"), tostring(clip_of(me)), tostring(fires)))
+        end
+        if fires and not menu.my_fire and GUN_SET[weapon] == nil and ECHO_SET[weapon] == nil and not OWN_SOUND[weapon] and clock - me_last >= MIN_GAP then
+            me_last, menu.scene_heard = clock, clock
+            shot(me, menu.prop_gun(nil))
+        end
+        menu.my_gun, menu.my_fire = weapon, fires
+    else
+        menu.my_gun, menu.my_fire = nil, false
+    end
     if own_vehicle_gun(me, weapon) then
         me_clip, me_shooting = nil, false
     elseif GUN_SET[weapon] ~= nil or ECHO_SET[weapon] ~= nil then
@@ -2057,7 +2487,7 @@ vise.on_tick(function(dt)
             -- A bullet left the clip: a shot, unless it was already played below.
             fired = clock - heard_early > 0.15
             heard_early = -1
-        elseif shooting and not me_shooting and clip ~= nil and clock - (menu.taken or -9) <= menu.TAKEN then
+        elseif shooting and not me_shooting and clip ~= nil and not menu.scene and clock - (menu.taken or -9) <= menu.TAKEN then
             once("thrown", "thrown item: no shot played")
         elseif shooting and not me_shooting then
             fired = true
@@ -2065,6 +2495,10 @@ vise.on_tick(function(dt)
         end
         if fired and clock - me_last >= MIN_GAP then
             me_last = clock
+            if GUN_SET[weapon] ~= nil then
+                menu.last_gun = weapon
+            end
+            menu.scene_heard = clock
             shot(me, weapon)
         end
         me_clip, me_shooting = clip, shooting
@@ -2085,9 +2519,26 @@ vise.on_tick(function(dt)
     feel_place(me)
     feel_booms()
 
-    if clock >= people_next then
-        people_next = clock + 0.5
-        people = nearby(me)
+    if clock >= people_next or menu.changed then
+        menu.changed = false
+        people_next = clock + (if menu.scene then 0.25 else 0.5)
+        people = if menu.scene then menu.scene_people(me) else nearby(me)
+        if not menu.scene and menu.on_mission and #people < 12 then
+            people = menu.scene_people(me)
+        end
+        menu.crowd_now = people
+        if menu.on_mission and clock >= (menu.census or 0) and (menu.census_notes or 0) < 60 then
+            menu.census, menu.census_notes = clock + 5, (menu.census_notes or 0) + 1
+            local riders, armed = 0, 0
+            for _, h in ipairs(people) do
+                local s = state[h]
+                if s ~= nil and s.riding then
+                    riders += 1
+                    armed += if s.gun_on ~= nil then 1 else 0
+                end
+            end
+            log(string.format("people near: %d, in a vehicle %d, with a vehicle gun %d", #people, riders, armed))
+        end
         local keep = {}
         for _, h in ipairs(people) do
             keep[h] = state[h] or { shooting = false, last = -1, early = -1 }
@@ -2098,6 +2549,11 @@ vise.on_tick(function(dt)
         local s = state[h]
         if s ~= nil and valid(h) then
             watch(h, s, me)
+            if menu.scene then
+                menu.safe(menu.fallen, h, s, me)
+            else
+                s.dead = nil
+            end
         end
     end
 end)
@@ -2178,6 +2634,34 @@ do
             pcall(menu.names_page.set_toggle, menu.names_page, "wall_echo", menu.wall_echo)
         end
     end
+    -- Softer while someone talks.
+    local duck_ok, duck_kept = pcall(vise.storage.get, "duck")
+    menu.duck = not (duck_ok and duck_kept == false)
+    local function change_duck(value)
+        menu.duck = value == true
+        pcall(vise.storage.set, "duck", menu.duck)
+        log("menu: softer while people talk " .. (if menu.duck then "on" else "off"))
+        if menu.duck_row ~= nil then
+            menu.duck_row.value = menu.duck
+        end
+        if menu.names_page ~= nil then
+            pcall(menu.names_page.set_toggle, menu.names_page, "duck", menu.duck)
+        end
+    end
+    -- Duller with headphones on.
+    local phones_ok, phones_kept = pcall(vise.storage.get, "headphones")
+    menu.phones = not (phones_ok and phones_kept == false)
+    local function change_phones(value)
+        menu.phones, menu.phones_next = value == true, 0
+        pcall(vise.storage.set, "headphones", menu.phones)
+        log("menu: duller with headphones " .. (if menu.phones then "on" else "off"))
+        if menu.phones_row ~= nil then
+            menu.phones_row.value = menu.phones
+        end
+        if menu.names_page ~= nil then
+            pcall(menu.names_page.set_toggle, menu.names_page, "headphones", menu.phones)
+        end
+    end
     -- The smoke is in real_guns_smoke.luau: that script hears this choice and changes right away.
     local smoke_ok, smoke_kept = pcall(vise.storage.get, "smoke")
     menu.smoke = not (smoke_ok and smoke_kept == false)
@@ -2194,7 +2678,7 @@ do
         end
     end
     -- The key that opens the menu. Only keys that nothing else uses: not the ones for playing, not F5 to F11
-    -- (VODKA, and F7 is also the Mods list) and not Insert (VISE).
+    -- (VODKA) and not Insert (VISE).
     menu.keys = {}
     for name in ("END HOME DELETE PAGEUP PAGEDOWN F1 F2 F3 F4 "
         .. "NUMPAD0 NUMPAD1 NUMPAD2 NUMPAD3 NUMPAD4 NUMPAD5 NUMPAD6 NUMPAD7 NUMPAD8 NUMPAD9"):gmatch("%S+") do
@@ -2234,6 +2718,8 @@ do
             UI.toggle("Show version text", menu.show_label, change_label, { id = "guns_label", desc = "The small text at the bottom left, so you see that the mod works." }),
             UI.toggle("Audio Tracing Technology", menu.wall_echo, change_echo, { id = "guns_echo", desc = "On: shots bounce off the walls around you. Works right away." }),
             UI.toggle("Gun smoke", menu.smoke, change_smoke, { id = "guns_smoke", desc = "On: smoke comes out of the barrel when you shoot, and for a moment after a long spray." }),
+            UI.toggle("Quieter guns during dialogue", menu.duck, change_duck, { id = "guns_duck", desc = "On: guns and explosions are a little softer while story characters talk in a mission." }),
+            UI.toggle("Muffled guns with headphones", menu.phones, change_phones, { id = "guns_headphones", desc = "On: guns and explosions sound duller while you wear headphones or earbuds." }),
             UI.action("Menu key: " .. menu.key_name(menu.key), function()
                 menu.choosing = UI.alert({ title = "Choose the menu key", body = "Press the key that should open this menu.\nYou can use F1 to F4, Home, End, Delete, Page Up, Page Down and the numpad numbers.",
                     hints = { { "B", "Cancel" } }, on_close = function() menu.choosing = nil end })
@@ -2278,9 +2764,11 @@ do
         menu.label_row = screen:list().rows[4]
         menu.echo_row = screen:list().rows[5]
         menu.smoke_row = screen:list().rows[6]
-        menu.key_row = screen:list().rows[7]
-        UI.mods_pad = nil -- no controller buttons: LB + RB is how the game changes the page of the weapon wheel
-        UI.register("Guns Sound by Back2Back", screen, { desc = "Volume of the gun sounds, and how to get the original ones back." }) -- also in the shared Mods list (F7)
+        menu.duck_row = screen:list().rows[7]
+        menu.phones_row = screen:list().rows[8]
+        menu.key_row = screen:list().rows[9]
+        -- Not in the shared Mods list of the kit: that always opens with F7, also when another key is chosen here,
+        -- and F7 is first person in VODKA.
         menu.screen = function(dt)
             UI.tick(dt)
             if menu.choosing == nil then
@@ -2317,6 +2805,8 @@ do
         page:add_toggle("label", "Show version text", "On: small text at the bottom left with the version, so you see that the mod works. Off: no text. No restart needed.", menu.show_label, change_label)
         page:add_toggle("wall_echo", "Audio Tracing Technology", "On: shots bounce off the walls around you. No restart needed.", menu.wall_echo, change_echo)
         page:add_toggle("smoke", "Gun smoke", "On: smoke comes out of the barrel when you shoot. No restart needed.", menu.smoke, change_smoke)
+        page:add_toggle("duck", "Quieter guns during dialogue", "On: guns and explosions are a little softer while story characters talk in a mission. No restart needed.", menu.duck, change_duck)
+        page:add_toggle("headphones", "Muffled guns with headphones", "On: guns and explosions sound duller while you wear headphones or earbuds. No restart needed.", menu.phones, change_phones)
         page:add_action("menu_key", "Menu key: " .. menu.key_name(menu.key), "The key that opens the sound menu, where you can choose another one. Press here to go back to " .. MENU_KEY .. ".", function() change_key(MENU_KEY) end)
         -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
         page:add_action("original", "Get original guns name and sounds back", "Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns back, start GTA.", function()
@@ -2357,7 +2847,7 @@ function menu.go_on()
             end
         end
         local name = v.file:match("([%w_]+)%.wav$")
-        if name ~= nil and #active < MAX_SOUNDS then
+        if name ~= nil and not v.dull and #active < MAX_SOUNDS then -- the late pieces have no dull copy
             for i = best, math.max(1, best - 1), -1 do -- a short sound has no late piece
                 local ok, id = pcall(vise.audio.play_at, "real_guns_tails/" .. name .. "_t" .. i .. ".opus", v.x, v.y, v.z,
                     { volume = v.volume, near = v.near, far = v.far })

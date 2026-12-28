@@ -27,6 +27,16 @@ Requires VISE: https://github.com/letilav0/VISE/releases/latest
 - `real_guns_sound.luau`: gun sounds and the sound menu
 - `real_guns_smoke.luau`: gun smoke
 
+## Version 11.25
+
+- New: guns on helicopters and mounted guns are clear and loud, also in missions and cutscenes
+- New: guns get a little softer while Jason and Lucia talk in a mission. On or off in the END menu
+- New: guns have their own under water sound
+- New: guns sound duller with headphones or earbuds on. On or off in the END menu
+- Fixed: your own shots now always come from the middle, whatever shoulder the camera is behind
+- Fixed: some shots were silent or too soft in missions and cutscenes
+- Fixed: shots right next to you were too soft
+
 ## Version 11.23
 
 - New: realistic gun smoke. After a long spray the barrel keeps smoking for a moment
