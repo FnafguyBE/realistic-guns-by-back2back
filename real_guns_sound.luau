@@ -4,7 +4,7 @@
 -- Close by you hear the close recording, far away the far one, in between a mix.
 -- End : the menu Guns Sound by Back2Back.
 
-local VERSION = "11.22"
+local VERSION = "11.23"
 local SHOW_LABEL = true -- small text at the bottom left. The menu (END) can also hide it, and that choice wins
 local VOLUME = 1.0 -- everything together, 0 to 2
 local GUNS = 0.72 -- only the gunshots, not the echo, silenced guns or explosions
@@ -2178,6 +2178,21 @@ do
             pcall(menu.names_page.set_toggle, menu.names_page, "wall_echo", menu.wall_echo)
         end
     end
+    -- The smoke is in real_guns_smoke.luau: that script hears this choice and changes right away.
+    local smoke_ok, smoke_kept = pcall(vise.storage.get, "smoke")
+    menu.smoke = not (smoke_ok and smoke_kept == false)
+    local function change_smoke(value)
+        menu.smoke = value == true
+        pcall(vise.storage.set, "smoke", menu.smoke)
+        pcall(vise.events.emit, "real_guns:smoke", { on = menu.smoke })
+        log("menu: gun smoke " .. (if menu.smoke then "on" else "off"))
+        if menu.smoke_row ~= nil then
+            menu.smoke_row.value = menu.smoke
+        end
+        if menu.names_page ~= nil then
+            pcall(menu.names_page.set_toggle, menu.names_page, "smoke", menu.smoke)
+        end
+    end
     -- The key that opens the menu. Only keys that nothing else uses: not the ones for playing, not F5 to F11
     -- (VODKA, and F7 is also the Mods list) and not Insert (VISE).
     menu.keys = {}
@@ -2218,6 +2233,7 @@ do
             UI.toggle("Original gun names", menu.original_names, change_names, { id = "guns_names", desc = "On: the game's own gun names. Off: the real ones. The sounds stay." }),
             UI.toggle("Show version text", menu.show_label, change_label, { id = "guns_label", desc = "The small text at the bottom left, so you see that the mod works." }),
             UI.toggle("Audio Tracing Technology", menu.wall_echo, change_echo, { id = "guns_echo", desc = "On: shots bounce off the walls around you. Works right away." }),
+            UI.toggle("Gun smoke", menu.smoke, change_smoke, { id = "guns_smoke", desc = "On: smoke comes out of the barrel when you shoot, and for a moment after a long spray." }),
             UI.action("Menu key: " .. menu.key_name(menu.key), function()
                 menu.choosing = UI.alert({ title = "Choose the menu key", body = "Press the key that should open this menu.\nYou can use F1 to F4, Home, End, Delete, Page Up, Page Down and the numpad numbers.",
                     hints = { { "B", "Cancel" } }, on_close = function() menu.choosing = nil end })
@@ -2261,7 +2277,8 @@ do
         menu.names_row = screen:list().rows[3]
         menu.label_row = screen:list().rows[4]
         menu.echo_row = screen:list().rows[5]
-        menu.key_row = screen:list().rows[6]
+        menu.smoke_row = screen:list().rows[6]
+        menu.key_row = screen:list().rows[7]
         UI.mods_pad = nil -- no controller buttons: LB + RB is how the game changes the page of the weapon wheel
         UI.register("Guns Sound by Back2Back", screen, { desc = "Volume of the gun sounds, and how to get the original ones back." }) -- also in the shared Mods list (F7)
         menu.screen = function(dt)
@@ -2299,6 +2316,7 @@ do
         page:add_toggle("names", "Original gun names", "On: the game's own gun names. Off: the real ones. The sounds stay. No restart needed.", menu.original_names, change_names)
         page:add_toggle("label", "Show version text", "On: small text at the bottom left with the version, so you see that the mod works. Off: no text. No restart needed.", menu.show_label, change_label)
         page:add_toggle("wall_echo", "Audio Tracing Technology", "On: shots bounce off the walls around you. No restart needed.", menu.wall_echo, change_echo)
+        page:add_toggle("smoke", "Gun smoke", "On: smoke comes out of the barrel when you shoot. No restart needed.", menu.smoke, change_smoke)
         page:add_action("menu_key", "Menu key: " .. menu.key_name(menu.key), "The key that opens the sound menu, where you can choose another one. Press here to go back to " .. MENU_KEY .. ".", function() change_key(MENU_KEY) end)
         -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
         page:add_action("original", "Get original guns name and sounds back", "Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns back, start GTA.", function()

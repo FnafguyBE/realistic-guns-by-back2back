@@ -5,10 +5,11 @@ Dynamic gun sounds and real weapon names for GTA VI (offline story mode).
 Based on and made with real gun sounds.
 
 - Gun sounds change with the room, the distance and the walls
+- Smoke from the barrel, and it keeps smoking for a moment after a long spray
 - 54 real weapon names and 21 real brands
 - Press END in the game for the sound menu. You can choose another key there
 
-This page only has the two scripts. The full mod with the sounds and the installer is here:
+This page only has the scripts. The full mod with the sounds and the installer is here:
 https://gta6-mods.fr/en/realistic-guns-by-back2back-dynamic-gun-sounds-real-weapon-names/
 
 Requires VISE: https://github.com/letilav0/VISE/releases/latest
@@ -22,6 +23,12 @@ Requires VISE: https://github.com/letilav0/VISE/releases/latest
 
 - `real_guns.luau`: weapon names
 - `real_guns_sound.luau`: gun sounds and the sound menu
+- `real_guns_smoke.luau`: gun smoke
+
+## Version 11.23
+
+- New: realistic gun smoke. After a long spray the barrel keeps smoking for a moment
+- New in the END menu: "Gun smoke" on or off
 
 ## Version 11.22
 
