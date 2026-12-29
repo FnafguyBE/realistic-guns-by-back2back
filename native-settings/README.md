@@ -4,7 +4,7 @@ Optional. [Native Settings](https://gitlab.com/rdtg/native-settings) by rdtg add
 
 | Switch | When it applies |
 | --- | --- |
-| Realistic sounds (next start) | The next time the game starts |
+| Realistic sounds | Guns: right away. Explosions: the next time the game starts |
 | Real gun names | Right away |
 | Gun smoke | Right away |
 
@@ -21,8 +21,13 @@ You need Realistic Guns, VISE, and Native Settings 0.2.2 or newer. Close the gam
 Native Settings writes the choice to `plugins\RealisticGuns.ini`. A Luau script cannot read files, so the small plugin does it.
 
 - **Names and smoke:** it sends the `real_guns:names` and `real_guns:smoke` events that the END menu already uses. A change in the END menu is written to the file too.
-- **Sounds:** the game reads its gun sounds only while it starts. When they are off, the plugin moves the `gun_*.awc` and `explosions*.awc` files and `real_guns_sound.luau` to `real_guns_off` at the start of the game, so the game's own sounds play. When they are on again, it moves them back. If one file cannot be moved, nothing changes. The END menu is part of the sound script, so it is not there while the sounds are off.
+- **Gun sounds:** at the start of the game, the plugin moves the silent `gun_*.awc` files to `real_guns_off`, so the game keeps its own gun sounds. While the real sounds are on, `real_guns_sound.luau` turns the game's sound off for the gun of each person it plays for. While they are off, it stays quiet and gives the game's sound back. The plugin tells it with the event `real_guns:sounds`. Without the plugin, the script works as before.
+- **Explosions:** they have no gun to turn off, so the plugin moves the `explosions*.awc` files aside, or back, at the start of the game.
+
+If one file cannot be moved, nothing is moved and the sounds switch does nothing until the next start.
+
+With these switches, guns fixed on vehicles keep the sound of the game: a script cannot turn that one off.
 
 ## Remove
 
-Turn the sounds on and start the game once, so that the files are back in place. Then close it, delete `real_guns_settings.asi` and `RealisticGuns.ini`, and take the section out of `NativeSettings.xml`.
+Close the game. Move the two folders in `real_guns_off` back into `mods\audio\sfx`, then delete `real_guns_settings.asi` and `RealisticGuns.ini`, and take the section out of `NativeSettings.xml`.
