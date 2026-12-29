@@ -225,12 +225,37 @@ local function long_name(text, old, new)
     return nil
 end
 
+-- In other languages the kind of gun comes first and the short name is only that kind: "Fusil d'assaut" and
+-- "Fusil d'assaut KZ-59". So there the gun's own name is changed wherever it is: "Fusil d'assaut AK-47".
+local function name_inside(text, old, new)
+    text = string.gsub(text, "\194\160", " ") -- a space that does not break the line, like in "Comshot 12"
+    local part = old
+    while part ~= nil and part ~= "" do
+        local from, to = string.find(text, part, 1, true)
+        while from ~= nil do
+            local before, after = string.sub(text, 1, from - 1), string.sub(text, to + 1)
+            if (before == "" or string.sub(before, -1) == " ") and (after == "" or string.sub(after, 1, 1) == " ") then
+                before = string.match(before, "^(.*)H&L $") or string.match(before, "^(.*)MK $") or before
+                return before .. new .. after
+            end
+            from, to = string.find(text, part, to + 1, true)
+        end
+        part = string.match(part, "^%S+%s+(.+)$")
+    end
+    return nil
+end
+
+local foreign = false -- the game is not in English
+
 local function rename_long(gun)
     for _, entry in ipairs(from_localization(gun[1])) do
         local text = read_label(entry[1])
         if text ~= nil and not owned[entry[1]] then
             if entry[3] == LONG_NAME then
                 local new = long_name(text, gun[2], gun[3])
+                if new == nil and foreign then
+                    new = name_inside(text, gun[2], gun[3])
+                end
                 local ok, why = false, "other text"
                 if new ~= nil then
                     ok, why = write_label(entry[1], new)
@@ -254,10 +279,16 @@ local function rename(gun, last_round)
         hit = try_list(gun, from_localization(gun[1]), notes)
     end
     if hit then
+        rename_long(gun)
+    elseif foreign then
+        local before = longer
+        rename_long(gun)
+        hit = longer > before
+    end
+    if hit then
         done[gun[1]] = true
         renamed = renamed + 1
         log(gun[2] .. " -> " .. gun[3])
-        rename_long(gun)
     elseif last_round then
         log("not found: " .. gun[2] .. " | texts: " .. (if #notes > 0 then table.concat(notes, "; ") else "none"))
     end
@@ -336,6 +367,8 @@ vise.on_tick(function(dt)
     end
     if not started then
         started = true
+        local ok_l, language = pcall(call, "LOCALIZATION::GET_CURRENT_LANGUAGE", "->i32") -- the hash of the code, like "fr"
+        foreign = ok_l and type(language) == "number" and language % 0x100000000 ~= vise.joaat("en")
         -- Words stay after a script reload: put the game's own back before starting.
         local ok, old = pcall(vise.storage.get, "labels")
         if ok and type(old) == "table" then
