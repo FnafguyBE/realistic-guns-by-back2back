@@ -1,0 +1,17 @@
+    <section label="Realistic Guns">
+      <row label="Realistic sounds" help="Real recordings for guns and explosions. Applies the next time the game starts."
+           mode="restart" file="RealisticGuns.ini" key="sounds" kind="toggle" default="1">
+        <choice value="0" label="No" />
+        <choice value="1" label="Yes" />
+      </row>
+      <row label="Real gun names" help="Yes: Glock 17. No: the game's own name, Klose K17. Applies right away."
+           mode="restart" file="RealisticGuns.ini" key="names" kind="toggle" default="1">
+        <choice value="0" label="No" />
+        <choice value="1" label="Yes" />
+      </row>
+      <row label="Gun smoke" help="Smoke comes out of the barrel after a shot. Applies right away."
+           mode="restart" file="RealisticGuns.ini" key="smoke" kind="toggle" default="1">
+        <choice value="0" label="No" />
+        <choice value="1" label="Yes" />
+      </row>
+    </section>
