@@ -1,5 +1,5 @@
     <section label="Realistic Guns">
-      <row label="Realistic sounds" help="Real recordings for guns and explosions. Applies the next time the game starts."
+      <row label="Realistic sounds (next start)" help="Real recordings for guns and explosions. Applies the next time the game starts."
            mode="restart" file="RealisticGuns.ini" key="sounds" kind="toggle" default="1">
         <choice value="0" label="No" />
         <choice value="1" label="Yes" />

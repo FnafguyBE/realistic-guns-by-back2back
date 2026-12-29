@@ -4,7 +4,7 @@ Optional. [Native Settings](https://gitlab.com/rdtg/native-settings) by rdtg add
 
 | Switch | When it applies |
 | --- | --- |
-| Realistic sounds | The next time the game starts |
+| Realistic sounds (next start) | The next time the game starts |
 | Real gun names | Right away |
 | Gun smoke | Right away |
 
