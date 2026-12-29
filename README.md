@@ -26,6 +26,7 @@ Requires VISE: https://github.com/letilav0/VISE/releases/latest
 - `real_guns.luau`: weapon names
 - `real_guns_sound.luau`: gun sounds and the sound menu
 - `real_guns_smoke.luau`: gun smoke
+- `native-settings/`: optional switches in the game's Settings menu, with [Native Settings](https://gitlab.com/rdtg/native-settings)
 
 ## Version 11.25
 

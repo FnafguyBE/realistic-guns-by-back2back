@@ -1368,6 +1368,10 @@ function menu.ring(fresh, quick)
 end
 
 function menu.shoot(ped, weapon, other)
+    -- With the game's own files the gun of a vehicle cannot be turned off: only the game's sound, not both.
+    if menu.live and (not menu.real_on or weapon == 1 or weapon == 2) then
+        return
+    end
     local name = GUN_SET[weapon]
     if other and name == "m4x" then
         name = "m4y"
@@ -1656,10 +1660,54 @@ local function unmute_all()
     end
 end
 
+-- Real sounds on or off in the running game. Only when the silent gun files of mods/audio are aside: the plugin of
+-- the settings menu does that and says so with this event. Without it nothing changes.
+-- on: our gun sounds. explosions: the silent files of the explosions are there, until the game starts again.
+menu.live, menu.real_on, menu.own_booms = false, true, true
+menu.silent_guns = {} -- guns of other people of which the game's own sound is off
+function menu.sound_back(gun)
+    menu.silent_guns[gun] = nil
+    if valid(gun) then
+        try("AUDIO::_SET_ENTITY_AUDIO_EMITTER_ENABLED", "h,b->", gun, true)
+    end
+end
+function menu.sound_away(h, s)
+    local set = if menu.real_on then SETS[GUN_SET[weapon_of(h)] or ""] else nil
+    local gun = nil
+    if set ~= nil and not set.keep then
+        gun = try("WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX", "h,i32->h", h, 0)
+        gun = if valid(gun) then gun else nil
+    end
+    if gun == s.hushed then
+        return
+    end
+    if s.hushed ~= nil then
+        menu.sound_back(s.hushed)
+    end
+    s.hushed = gun
+    if gun ~= nil then
+        menu.silent_guns[gun] = true
+        try("AUDIO::_SET_ENTITY_AUDIO_EMITTER_ENABLED", "h,b->", gun, false)
+    end
+end
+pcall(vise.events.on, "real_guns:sounds", function(message)
+    if type(message) ~= "table" or type(message.on) ~= "boolean" or type(message.explosions) ~= "boolean" then
+        return
+    end
+    if not menu.live or menu.real_on ~= message.on then
+        log("sounds in the running game: " .. (if message.on then "real" else "the game's own") .. ", explosions: " .. (if message.explosions then "real" else "the game's own"))
+    end
+    menu.live, menu.real_on, menu.own_booms = true, message.on, message.explosions
+end)
+
 local function apply_mute(ped, weapon)
-    -- Silenced guns and launchers have no sound of ours, so they keep the game's.
+    if menu.live and not menu.real_on then
+        unmute_all()
+        return
+    end
+    -- Launchers keep the game's sound. Silenced guns too, unless the game's own files are there: then it would be both.
     if GUN_SET[weapon] == nil or SETS[GUN_SET[weapon]].keep
-        or try("WEAPON::_IS_PED_CURRENT_WEAPON_SILENCED", "h->b", ped) == true then
+        or not menu.live and try("WEAPON::_IS_PED_CURRENT_WEAPON_SILENCED", "h->b", ped) == true then
         unmute_all()
         return
     end
@@ -1953,6 +2001,9 @@ SECONDS.blast_klapkamer_kl, SECONDS.blast_klapkamer_md, SECONDS.blast_klapkamer_
 
 local BLAST = if ALT_SOUNDS then "blast_klap" else "blast_"
 local function play_boom(b)
+    if not menu.own_booms then
+        return
+    end
     if not listen() then
         return
     end
@@ -2075,6 +2126,9 @@ inherit(CRACKS)
 local crack_last, crack_count = -1, 0
 
 local function bullet_past(h, weapon, me)
+    if menu.live and not menu.real_on then
+        return
+    end
     if CRACK <= 0 or ECHO_SET[weapon] == nil or clock - crack_last < 0.25 or math.random() > CRACK_CHANCE then
         return
     end
@@ -2196,7 +2250,9 @@ local function watch(h, s, me)
         s.flying = s.riding and in_aircraft(h)
         s.gun_on = nil
         local held = weapon_of(h)
-        if held == 0xD1882243 or held == 0xF2FB85F4 then
+        if menu.live then
+            menu.sound_away(h, s)
+        elseif held == 0xD1882243 or held == 0xF2FB85F4 then
             local gun = try("WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX", "h,i32->h", h, 0)
             if valid(gun) and s.hushed ~= gun then
                 s.hushed = gun
@@ -2233,6 +2289,9 @@ local function watch(h, s, me)
             local gx, gy, gz = coords(h)
             log(string.format("film scene: gunner %s, aircraft %s, %.0f m, %d people seen", note, tostring(s.flying), if gx == nil then -1 else math.sqrt((gx - ear_x) ^ 2 + (gy - ear_y) ^ 2 + (gz - ear_z) ^ 2), #menu.crowd_now))
         end
+    end
+    if menu.live and shooting and not s.shooting then
+        menu.sound_away(h, s) -- a gun just taken
     end
     if shooting or menu.scene then -- in a film scene a gun can lose bullets while the game does not call it shooting
         s.busy = clock
@@ -2369,7 +2428,7 @@ local function own_vehicle_gun(me, hand)
         -- The game's own launch is very soft: ours on top, once per rocket. It carries far, because you fly away from it.
         if shooting and not ride.rocket and clock - (menu.rocket_at or -99) > 0.2 then
             local x, y, z = coords(me)
-            if x ~= nil and listen() then
+            if x ~= nil and menu.real_on and listen() then
                 play(pick("rgraket_close", 4), x, y, z, VOLUME * GUNS * 1.5 * (0.94 + 0.12 * math.random()), 500, 1200, 5)
                 ride.launches = (ride.launches or 0) + 1
                 if ride.launches <= 10 then
@@ -2543,6 +2602,11 @@ vise.on_tick(function(dt)
         for _, h in ipairs(people) do
             keep[h] = state[h] or { shooting = false, last = -1, early = -1 }
         end
+        for h, s in pairs(state) do
+            if keep[h] == nil and s.hushed ~= nil and menu.live then -- too far away for our sounds: the game's own again
+                menu.sound_back(s.hushed)
+            end
+        end
         state = keep
     end
     for _, h in ipairs(people) do
@@ -2563,6 +2627,9 @@ vise.on_unload(function()
         pcall(menu.close)
     end
     pcall(unmute_all)
+    for gun in pairs(menu.silent_guns) do
+        pcall(menu.sound_back, gun)
+    end
 end)
 
 -- The menu: menu.key opens it, in the look of the pause menu. It is also in the VISE menu (Insert), Extensions & Custom Menus.
