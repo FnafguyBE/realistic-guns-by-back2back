@@ -2398,6 +2398,80 @@ menu.THROW, menu.TAKEN = 0.1, 0.25
 local people, people_next = {}, 0
 local state = {} -- per person: { shooting, last }
 
+-- The words of the menu in the language of the game. The English text is the key: without a translation it stays English.
+-- To add a language: copy the block of "fr", put the game's own code of the language, and translate the right side.
+-- %s is filled in later: keep it. In "Check for updates" also keep "gta6-mods.fr.**" and "%s.**" as they are.
+menu.WORDS = {
+    fr = {
+        ["Press %s to open Realistic Guns menu"] = "Appuie sur %s pour ouvrir le menu Realistic Guns",
+        [" (silent)"] = " (muet)",
+        ["Guns Sound by Back2Back"] = "Sons des armes par Back2Back",
+        ["Left and right make all guns and explosions softer or louder. 100% is normal."] = "Gauche et droite baissent ou montent le son des armes et des explosions. 100 % est la valeur normale.",
+        ["Normal volume (100%)"] = "Volume normal (100 %)",
+        ["Puts the slider back to 100%."] = "Remet le volume à 100 %.",
+        ["Original gun names"] = "Noms d'armes du jeu",
+        ["On: the game's own gun names. Off: the real ones. The sounds stay."] = "Oui : les noms du jeu. Non : les vrais noms. Les sons ne changent pas.",
+        ["Show version text"] = "Afficher la version",
+        ["The small text at the bottom left, so you see that the mod works."] = "Le petit texte en bas à gauche, qui montre que le mod fonctionne.",
+        ["On: shots bounce off the walls around you. Works right away."] = "Oui : les tirs résonnent sur les murs autour de toi. Effet immédiat.",
+        ["Gun smoke"] = "Fumée des armes",
+        ["On: smoke comes out of the barrel when you shoot, and for a moment after a long spray."] = "Oui : de la fumée sort du canon quand tu tires, et encore un moment après une longue rafale.",
+        ["Quieter guns during dialogue"] = "Armes moins fortes pendant les dialogues",
+        ["On: guns and explosions are a little softer while story characters talk in a mission."] = "Oui : les armes et les explosions sont un peu moins fortes quand les personnages parlent en mission.",
+        ["Muffled guns with headphones"] = "Armes étouffées avec un casque",
+        ["On: guns and explosions sound duller while you wear headphones or earbuds."] = "Oui : les armes et les explosions sont plus sourdes quand tu portes un casque ou des écouteurs.",
+        ["Menu key: "] = "Touche du menu : ",
+        ["Choose the menu key"] = "Choisis la touche du menu",
+        ["Press the key that should open this menu.\nYou can use F1 to F4, Home, End, Delete, Page Up, Page Down and the numpad numbers."] = "Appuie sur la touche qui ouvrira ce menu.\nTouches possibles : F1 à F4, Début, Fin, Suppr, Page haut, Page bas et les chiffres du pavé numérique.",
+        ["Cancel"] = "Annuler",
+        ["Choose which key opens this menu."] = "Choisis la touche qui ouvre ce menu.",
+        ["Get original guns back"] = "Remettre les armes d'origine",
+        ["1. Close GTA.  2. Open Real Guns by Back2Back and click Get original guns back.  3. Start GTA again."] = "1. Ferme GTA.  2. Ouvre Real Guns by Back2Back et clique sur Get original guns back.  3. Relance GTA.",
+        ["Shows how to put the original names and sounds back. Needs a restart."] = "Explique comment remettre les noms et les sons d'origine. Il faut relancer le jeu.",
+        ["Check for updates"] = "Mises à jour",
+        ["Because VISE doesn't allow auto updaters, you will have to check for updates yourself on **gta6-mods.fr.**\nYou are currently on version **%s.**"] = "VISE n'autorise pas les mises à jour automatiques : regarde toi-même sur **gta6-mods.fr.**\nTa version actuelle est la **%s.**",
+        ["You are currently on version %s."] = "Ta version actuelle est la %s.",
+        ["Close"] = "Fermer",
+        ["Back to the game."] = "Retour au jeu.",
+        ["Make the gun sounds softer, or get the original ones back."] = "Baisse le son des armes, ou remets les sons d'origine.",
+        ["Volume: "] = "Volume : ",
+        ["How loud the gun sounds are now. Press to go back to 100%."] = "Volume actuel des armes. Appuie pour revenir à 100 %.",
+        ["Softer (-10%)"] = "Moins fort (-10 %)",
+        ["Makes all gun sounds and explosions softer."] = "Baisse le son de toutes les armes et des explosions.",
+        ["Louder (+10%)"] = "Plus fort (+10 %)",
+        ["Makes them louder again, up to 100%."] = "Remonte le son, jusqu'à 100 %.",
+        [" No restart needed."] = " Pas besoin de relancer le jeu.",
+        ["On: small text at the bottom left with the version, so you see that the mod works. Off: no text."] = "Oui : un petit texte en bas à gauche avec la version, qui montre que le mod fonctionne. Non : pas de texte.",
+        ["On: shots bounce off the walls around you."] = "Oui : les tirs résonnent sur les murs autour de toi.",
+        ["On: smoke comes out of the barrel when you shoot."] = "Oui : de la fumée sort du canon quand tu tires.",
+        ["The key that opens the sound menu, where you can choose another one. Press here to go back to %s."] = "La touche qui ouvre le menu des sons, où tu peux en choisir une autre. Appuie ici pour revenir à %s.",
+        ["Get original guns name and sounds back"] = "Remettre les noms et les sons d'origine",
+        ["Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns back, start GTA."] = "Il faut relancer le jeu : ferme GTA, ouvre Real Guns by Back2Back, clique sur Get original guns back, relance GTA.",
+        ["Close GTA, open Real Guns by Back2Back, click the same button"] = "Ferme GTA, ouvre Real Guns by Back2Back, clique sur Get original guns back",
+        ["Because VISE doesn't allow auto updaters, you will have to check for updates yourself on gta6-mods.fr. You are currently on version %s."] = "VISE n'autorise pas les mises à jour automatiques : regarde toi-même sur gta6-mods.fr. Ta version actuelle est la %s.",
+        ["You are on version %s, check gta6-mods.fr"] = "Tu as la version %s, regarde sur gta6-mods.fr",
+        ["Real Guns - version %s - %s: sound menu"] = "Real Guns - version %s - %s : menu des sons",
+        ["END"] = "FIN",
+        ["HOME"] = "DÉBUT",
+        ["DELETE"] = "SUPPR",
+        ["PAGE UP"] = "PAGE HAUT",
+        ["PAGE DOWN"] = "PAGE BAS",
+    },
+}
+menu.words = {}
+function menu.t(text)
+    return menu.words[text] or text
+end
+function menu.pick_language()
+    local now = try("LOCALIZATION::GET_CURRENT_LANGUAGE", "->i32") -- the hash of the code, like "fr"
+    for code, words in pairs(menu.WORDS) do
+        if type(now) == "number" and vise.joaat(code) == now % 0x100000000 then
+            menu.words = words
+            log("menu: language " .. code)
+        end
+    end
+end
+
 -- The first time in the game: the game's own notice (top left) says which key opens the menu. Once, never again.
 menu.walked, menu.welcome_at, menu.welcome_tries = 0, 8, 0
 function menu.welcome(dt)
@@ -2416,7 +2490,7 @@ function menu.welcome(dt)
     menu.welcome_tries = menu.welcome_tries + 1
     menu.welcome_at = menu.walked + 15
     local ok, id, why = pcall(function()
-        return require("ui_kit").notify("Press " .. menu.key_name(menu.key) .. " to open Realistic Guns menu", { seconds = 10 })
+        return require("ui_kit").notify(menu.t("Press %s to open Realistic Guns menu"):format(menu.key_name(menu.key)), { seconds = 10 })
     end)
     if ok and id then
         menu.welcomed = true
@@ -2450,6 +2524,9 @@ vise.on_tick(function(dt)
     local me = try("PLAYER::PLAYER_PED_ID", "->h")
     if not valid(me) then
         return
+    end
+    if menu.build ~= nil then
+        pcall(menu.build)
     end
     if not menu.welcomed then
         menu.welcome(dt)
@@ -2567,8 +2644,9 @@ end)
 
 -- The menu: menu.key opens it, in the look of the pause menu. It is also in the VISE menu (Insert), Extensions & Custom Menus.
 do
+    local t = menu.t
     local function percent()
-        return menu.volume .. "%" .. (if menu.volume == 100 then " (normal)" elseif menu.volume == 0 then " (silent)" else "")
+        return menu.volume .. "%" .. (if menu.volume == 100 then t(" (normal)") elseif menu.volume == 0 then t(" (silent)") else "")
     end
     local kept_ok, kept = pcall(vise.storage.get, "volume")
     if kept_ok and type(kept) == "number" and kept >= 0 and kept <= 100 then
@@ -2685,7 +2763,7 @@ do
         menu.keys[#menu.keys + 1] = name
     end
     function menu.key_name(key)
-        return (key:gsub("^PAGE", "PAGE "):gsub("^NUMPAD", "NUMPAD "))
+        return t((key:gsub("^PAGE", "PAGE "):gsub("^NUMPAD", "NUMPAD ")))
     end
     menu.key = MENU_KEY
     local key_ok, key_kept = pcall(vise.storage.get, "menu_key")
@@ -2697,138 +2775,145 @@ do
         pcall(vise.storage.set, "menu_key", key)
         log("menu: opens with " .. key)
         if menu.key_row ~= nil then
-            menu.key_row.label = "Menu key: " .. menu.key_name(key)
+            menu.key_row.label = t("Menu key: ") .. menu.key_name(key)
         end
         if menu.names_page ~= nil then
-            pcall(menu.names_page.set_label, menu.names_page, "menu_key", "Menu key: " .. menu.key_name(key))
+            pcall(menu.names_page.set_label, menu.names_page, "menu_key", t("Menu key: ") .. menu.key_name(key))
         end
     end
     local function pressed(key)
         local ok, down = pcall(vise.input.just_pressed, key)
         return ok and down == true
     end
-    local page_ok, page_problem = pcall(function()
-        local UI = require("ui_kit")
-        local screen
-        local slider = UI.slider("Volume", { id = "guns_volume", min = 0, max = 100, step = 5, value = menu.volume, format = "%d", desc = "Left and right make all guns and explosions softer or louder. 100% is normal." }, change)
-        local rows = {
-            slider,
-            UI.action("Normal volume (100%)", function() change(100) end, { desc = "Puts the slider back to 100%." }),
-            UI.toggle("Original gun names", menu.original_names, change_names, { id = "guns_names", desc = "On: the game's own gun names. Off: the real ones. The sounds stay." }),
-            UI.toggle("Show version text", menu.show_label, change_label, { id = "guns_label", desc = "The small text at the bottom left, so you see that the mod works." }),
-            UI.toggle("Audio Tracing Technology", menu.wall_echo, change_echo, { id = "guns_echo", desc = "On: shots bounce off the walls around you. Works right away." }),
-            UI.toggle("Gun smoke", menu.smoke, change_smoke, { id = "guns_smoke", desc = "On: smoke comes out of the barrel when you shoot, and for a moment after a long spray." }),
-            UI.toggle("Quieter guns during dialogue", menu.duck, change_duck, { id = "guns_duck", desc = "On: guns and explosions are a little softer while story characters talk in a mission." }),
-            UI.toggle("Muffled guns with headphones", menu.phones, change_phones, { id = "guns_headphones", desc = "On: guns and explosions sound duller while you wear headphones or earbuds." }),
-            UI.action("Menu key: " .. menu.key_name(menu.key), function()
-                menu.choosing = UI.alert({ title = "Choose the menu key", body = "Press the key that should open this menu.\nYou can use F1 to F4, Home, End, Delete, Page Up, Page Down and the numpad numbers.",
-                    hints = { { "B", "Cancel" } }, on_close = function() menu.choosing = nil end })
-            end, { desc = "Choose which key opens this menu." }),
-            -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
-            UI.action("Get original guns back", function()
-                UI.alert({ title = "Get original guns back", body = "1. Close GTA.  2. Open Real Guns by Back2Back and click Get original guns back.  3. Start GTA again." })
-            end, { desc = "Shows how to put the original names and sounds back. Needs a restart." }),
-            UI.action("Check for updates", function()
-                local alert = UI.alert({ title = "Check for updates", body = "Because VISE doesn't allow auto updaters, you will have to check for updates yourself on **gta6-mods.fr.**\nYou are currently on version **" .. VERSION .. ".**" })
-                -- Only the site and the version number in pink. The game shows it much lighter than these numbers, so they are strong.
-                local Draw, pink = require("ui_kit_draw"), { 255, 78, 112, 1 }
-                local draw_alert = alert.draw
-                alert.draw = function(self, on_top)
-                    local text = Draw.text
-                    Draw.text = function(word, x, y, opts)
-                        if opts ~= nil and (word == "gta6-mods.fr." or word == VERSION .. ".") then
-                            opts.color = pink
+    -- The pages are made when the player is there: then the game can tell its language. The kits are loaded now.
+    pcall(require, "ui_kit")
+    pcall(require, "menu_bridge")
+    function menu.build()
+        menu.build = nil
+        menu.pick_language()
+        local page_ok, page_problem = pcall(function()
+            local UI = require("ui_kit")
+            local screen
+            local slider = UI.slider(t("Volume"), { id = "guns_volume", min = 0, max = 100, step = 5, value = menu.volume, format = "%d", desc = t("Left and right make all guns and explosions softer or louder. 100% is normal.") }, change)
+            local rows = {
+                slider,
+                UI.action(t("Normal volume (100%)"), function() change(100) end, { desc = t("Puts the slider back to 100%.") }),
+                UI.toggle(t("Original gun names"), menu.original_names, change_names, { id = "guns_names", desc = t("On: the game's own gun names. Off: the real ones. The sounds stay.") }),
+                UI.toggle(t("Show version text"), menu.show_label, change_label, { id = "guns_label", desc = t("The small text at the bottom left, so you see that the mod works.") }),
+                UI.toggle("Audio Tracing Technology", menu.wall_echo, change_echo, { id = "guns_echo", desc = t("On: shots bounce off the walls around you. Works right away.") }),
+                UI.toggle(t("Gun smoke"), menu.smoke, change_smoke, { id = "guns_smoke", desc = t("On: smoke comes out of the barrel when you shoot, and for a moment after a long spray.") }),
+                UI.toggle(t("Quieter guns during dialogue"), menu.duck, change_duck, { id = "guns_duck", desc = t("On: guns and explosions are a little softer while story characters talk in a mission.") }),
+                UI.toggle(t("Muffled guns with headphones"), menu.phones, change_phones, { id = "guns_headphones", desc = t("On: guns and explosions sound duller while you wear headphones or earbuds.") }),
+                UI.action(t("Menu key: ") .. menu.key_name(menu.key), function()
+                    menu.choosing = UI.alert({ title = t("Choose the menu key"), body = t("Press the key that should open this menu.\nYou can use F1 to F4, Home, End, Delete, Page Up, Page Down and the numpad numbers."),
+                        hints = { { "B", t("Cancel") } }, on_close = function() menu.choosing = nil end })
+                end, { desc = t("Choose which key opens this menu.") }),
+                -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
+                UI.action(t("Get original guns back"), function()
+                    UI.alert({ title = t("Get original guns back"), body = t("1. Close GTA.  2. Open Real Guns by Back2Back and click Get original guns back.  3. Start GTA again.") })
+                end, { desc = t("Shows how to put the original names and sounds back. Needs a restart.") }),
+                UI.action(t("Check for updates"), function()
+                    local alert = UI.alert({ title = t("Check for updates"), body = t("Because VISE doesn't allow auto updaters, you will have to check for updates yourself on **gta6-mods.fr.**\nYou are currently on version **%s.**"):format(VERSION) })
+                    -- Only the site and the version number in pink. The game shows it much lighter than these numbers, so they are strong.
+                    local Draw, pink = require("ui_kit_draw"), { 255, 78, 112, 1 }
+                    local draw_alert = alert.draw
+                    alert.draw = function(self, on_top)
+                        local text = Draw.text
+                        Draw.text = function(word, x, y, opts)
+                            if opts ~= nil and (word == "gta6-mods.fr." or word == VERSION .. ".") then
+                                opts.color = pink
+                            end
+                            return text(word, x, y, opts)
                         end
-                        return text(word, x, y, opts)
+                        local ok, problem = pcall(draw_alert, self, on_top)
+                        Draw.text = text
+                        if not ok then
+                            error(problem)
+                        end
                     end
-                    local ok, problem = pcall(draw_alert, self, on_top)
-                    Draw.text = text
-                    if not ok then
-                        error(problem)
+                end, { desc = t("You are currently on version %s."):format(VERSION) }),
+                UI.action(t("Close"), function() UI.close_all() end, { desc = t("Back to the game.") }),
+            }
+            screen = UI.page({ title = t("Guns Sound by Back2Back"), tabs = { { name = t("Volume"), rows = rows } } })
+            -- The game draws only so many letters at once and drops the last ones. So the page is not drawn under a pop-up.
+            local draw_page = screen.draw
+            screen.draw = function(self, on_top)
+                if on_top ~= false then
+                    return draw_page(self, on_top)
+                end
+                return nil
+            end
+            menu.slider = screen:list().rows[1] -- the kit keeps its own copy of the row
+            menu.names_row = screen:list().rows[3]
+            menu.label_row = screen:list().rows[4]
+            menu.echo_row = screen:list().rows[5]
+            menu.smoke_row = screen:list().rows[6]
+            menu.duck_row = screen:list().rows[7]
+            menu.phones_row = screen:list().rows[8]
+            menu.key_row = screen:list().rows[9]
+            -- Not in the shared Mods list of the kit: that always opens with F7, also when another key is chosen here,
+            -- and F7 is first person in VODKA.
+            menu.screen = function(dt)
+                UI.tick(dt)
+                if menu.choosing == nil then
+                    if pressed(menu.key) then
+                        UI.toggle_open(screen)
                     end
-                end
-            end, { desc = "You are currently on version " .. VERSION .. "." }),
-            UI.action("Close", function() UI.close_all() end, { desc = "Back to the game." }),
-        }
-        screen = UI.page({ title = "Guns Sound by Back2Back", tabs = { { name = "Volume", rows = rows } } })
-        -- The game draws only so many letters at once and drops the last ones. So the page is not drawn under a pop-up.
-        local draw_page = screen.draw
-        screen.draw = function(self, on_top)
-            if on_top ~= false then
-                return draw_page(self, on_top)
-            end
-            return nil
-        end
-        menu.slider = screen:list().rows[1] -- the kit keeps its own copy of the row
-        menu.names_row = screen:list().rows[3]
-        menu.label_row = screen:list().rows[4]
-        menu.echo_row = screen:list().rows[5]
-        menu.smoke_row = screen:list().rows[6]
-        menu.duck_row = screen:list().rows[7]
-        menu.phones_row = screen:list().rows[8]
-        menu.key_row = screen:list().rows[9]
-        -- Not in the shared Mods list of the kit: that always opens with F7, also when another key is chosen here,
-        -- and F7 is first person in VODKA.
-        menu.screen = function(dt)
-            UI.tick(dt)
-            if menu.choosing == nil then
-                if pressed(menu.key) then
-                    UI.toggle_open(screen)
-                end
-                return
-            end
-            for _, key in ipairs(menu.keys) do
-                if pressed(key) then
-                    change_key(key)
-                    menu.choosing:close()
-                    menu.choosing = nil
                     return
                 end
+                for _, key in ipairs(menu.keys) do
+                    if pressed(key) then
+                        change_key(key)
+                        menu.choosing:close()
+                        menu.choosing = nil
+                        return
+                    end
+                end
             end
-        end
-        menu.close = UI.close_all
-    end)
-    log(if page_ok then "slider menu ready, key " .. menu.key else "no slider menu here: " .. tostring(page_problem))
-    local ok, problem = pcall(function()
-        local bridge = require("menu_bridge").new()
-        local page = bridge:add_menu("back2back_guns_sound", "Guns Sound by Back2Back", "Make the gun sounds softer, or get the original ones back.")
-        local function title()
-            return "Volume: " .. percent()
-        end
-        menu.relabel = function() page:set_label("volume", title()) end
-        local set = change
-        page:add_action("volume", title(), "How loud the gun sounds are now. Press to go back to 100%.", function() set(100) end)
-        page:add_action("softer", "Softer (-10%)", "Makes all gun sounds and explosions softer.", function() set(menu.volume - 10) end)
-        page:add_action("louder", "Louder (+10%)", "Makes them louder again, up to 100%.", function() set(menu.volume + 10) end)
-        menu.names_page = page
-        page:add_toggle("names", "Original gun names", "On: the game's own gun names. Off: the real ones. The sounds stay. No restart needed.", menu.original_names, change_names)
-        page:add_toggle("label", "Show version text", "On: small text at the bottom left with the version, so you see that the mod works. Off: no text. No restart needed.", menu.show_label, change_label)
-        page:add_toggle("wall_echo", "Audio Tracing Technology", "On: shots bounce off the walls around you. No restart needed.", menu.wall_echo, change_echo)
-        page:add_toggle("smoke", "Gun smoke", "On: smoke comes out of the barrel when you shoot. No restart needed.", menu.smoke, change_smoke)
-        page:add_toggle("duck", "Quieter guns during dialogue", "On: guns and explosions are a little softer while story characters talk in a mission. No restart needed.", menu.duck, change_duck)
-        page:add_toggle("headphones", "Muffled guns with headphones", "On: guns and explosions sound duller while you wear headphones or earbuds. No restart needed.", menu.phones, change_phones)
-        page:add_action("menu_key", "Menu key: " .. menu.key_name(menu.key), "The key that opens the sound menu, where you can choose another one. Press here to go back to " .. MENU_KEY .. ".", function() change_key(MENU_KEY) end)
-        -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
-        page:add_action("original", "Get original guns name and sounds back", "Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns back, start GTA.", function()
-            page:set_label("original", "Close GTA, open Real Guns by Back2Back, click the same button")
-            log("menu: asked how to get the original sounds back")
+            menu.close = UI.close_all
         end)
-        page:add_action("updates", "Check for updates", "Because VISE doesn't allow auto updaters, you will have to check for updates yourself on gta6-mods.fr. You are currently on version " .. VERSION .. ".", function()
-            page:set_label("updates", "You are on version " .. VERSION .. ", check gta6-mods.fr")
-        end)
-        local next_sync = 0
-        if not bridge:sync(true) then
-            log("menu: not shown yet, trying again")
-        end
-        menu.tick = function()
-            bridge:poll()
-            if clock >= next_sync and bridge:is_dirty() then
-                next_sync = clock + 0.25
-                bridge:sync(false)
+        log(if page_ok then "slider menu ready, key " .. menu.key else "no slider menu here: " .. tostring(page_problem))
+        local ok, problem = pcall(function()
+            local bridge = require("menu_bridge").new()
+            local page = bridge:add_menu("back2back_guns_sound", t("Guns Sound by Back2Back"), t("Make the gun sounds softer, or get the original ones back."))
+            local function title()
+                return t("Volume: ") .. percent()
             end
-        end
-    end)
-    log(if ok then "menu ready, volume " .. menu.volume .. "%" else "no menu here: " .. tostring(problem))
+            menu.relabel = function() page:set_label("volume", title()) end
+            local set = change
+            page:add_action("volume", title(), t("How loud the gun sounds are now. Press to go back to 100%."), function() set(100) end)
+            page:add_action("softer", t("Softer (-10%)"), t("Makes all gun sounds and explosions softer."), function() set(menu.volume - 10) end)
+            page:add_action("louder", t("Louder (+10%)"), t("Makes them louder again, up to 100%."), function() set(menu.volume + 10) end)
+            menu.names_page = page
+            page:add_toggle("names", t("Original gun names"), t("On: the game's own gun names. Off: the real ones. The sounds stay.") .. t(" No restart needed."), menu.original_names, change_names)
+            page:add_toggle("label", t("Show version text"), t("On: small text at the bottom left with the version, so you see that the mod works. Off: no text.") .. t(" No restart needed."), menu.show_label, change_label)
+            page:add_toggle("wall_echo", "Audio Tracing Technology", t("On: shots bounce off the walls around you.") .. t(" No restart needed."), menu.wall_echo, change_echo)
+            page:add_toggle("smoke", t("Gun smoke"), t("On: smoke comes out of the barrel when you shoot.") .. t(" No restart needed."), menu.smoke, change_smoke)
+            page:add_toggle("duck", t("Quieter guns during dialogue"), t("On: guns and explosions are a little softer while story characters talk in a mission.") .. t(" No restart needed."), menu.duck, change_duck)
+            page:add_toggle("headphones", t("Muffled guns with headphones"), t("On: guns and explosions sound duller while you wear headphones or earbuds.") .. t(" No restart needed."), menu.phones, change_phones)
+            page:add_action("menu_key", t("Menu key: ") .. menu.key_name(menu.key), t("The key that opens the sound menu, where you can choose another one. Press here to go back to %s."):format(menu.key_name(MENU_KEY)), function() change_key(MENU_KEY) end)
+            -- A script cannot do this by itself: the game reads its own gun sounds only while it starts.
+            page:add_action("original", t("Get original guns name and sounds back"), t("Needs a restart: close GTA, open Real Guns by Back2Back, click Get original guns back, start GTA."), function()
+                page:set_label("original", t("Close GTA, open Real Guns by Back2Back, click the same button"))
+                log("menu: asked how to get the original sounds back")
+            end)
+            page:add_action("updates", t("Check for updates"), t("Because VISE doesn't allow auto updaters, you will have to check for updates yourself on gta6-mods.fr. You are currently on version %s."):format(VERSION), function()
+                page:set_label("updates", t("You are on version %s, check gta6-mods.fr"):format(VERSION))
+            end)
+            local next_sync = 0
+            if not bridge:sync(true) then
+                log("menu: not shown yet, trying again")
+            end
+            menu.tick = function()
+                bridge:poll()
+                if clock >= next_sync and bridge:is_dirty() then
+                    next_sync = clock + 0.25
+                    bridge:sync(false)
+                end
+            end
+        end)
+        log(if ok then "menu ready, volume " .. menu.volume .. "%" else "no menu here: " .. tostring(problem))
+    end
 end
 
 -- After a pause every stopped sound goes on where it was. VISE cannot start a sound halfway, so the rest of
@@ -2905,7 +2990,7 @@ vise.ui.on_hud(function()
     if type(height) ~= "number" or height <= 0 then
         return
     end
-    local text = "Real Guns - version " .. VERSION .. " - " .. menu.key_name(menu.key) .. ": sound menu"
+    local text = menu.t("Real Guns - version %s - %s: sound menu"):format(VERSION, menu.key_name(menu.key))
     local y = height - 20
     vise.ui.draw_text_px(13, y + 1, text, 13, 0, 0, 0, 0.7, 400, 0)
     vise.ui.draw_text_px(12, y, text, 13, 1, 1, 1, 0.75, 400, 0)
