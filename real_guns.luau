@@ -1,6 +1,9 @@
 -- Real Guns v0.1: real gun names. Tested with VODKA (GTA VI 1.0.2.1), should work on any port that has VISE. Offline story mode.
 --
 -- To change a name, edit the LAST text on its line below and save the file.
+-- English and Simplified Chinese are supported. The game text is matched against the
+-- English lists first and the Chinese lists second, and the real name is written in
+-- the language the game is running in.
 -- A gun is only renamed when the game's own text matches the game name listed here.
 
 local GUNS = {
@@ -70,6 +73,66 @@ local GUNS = {
     { 0xF591E1D5, "Coil Shocker", "Taser X26" },
 }
 
+-- Simplified Chinese. The game name is the text the game shows when its language is
+-- Chinese; the last text on the line is the real name shown instead.
+local ZH_GUNS = {
+    -- { code, name in the Chinese game, real name in Chinese }
+    [0x63701876] = { "公爵1922", "柯尔特M1911" },
+    [0x29EB8AE0] = { "美景卡林加.50", "沙漠之鹰.50" },
+    [0x362C337E] = { "吉拉迪ES9", "伯莱塔M9" },
+    [0xB46F4EFE] = { "吉拉迪ES18", "伯莱塔93R" },
+    [0x5875B5DC] = { "克洛泽K17", "格洛克17" },
+    [0x58A6DAA2] = { "克洛泽K17 MCD", "格洛克18" },
+    [0x9FCAD864] = { "施拉姆DRX", "西格绍尔P320" },
+    [0xA0F6D6A7] = { "天蝎座尼珀.38", "陶鲁斯TCP .380" },
+    [0x63900E61] = { "公爵野马.357", "柯尔特蟒蛇.357" },
+    [0xB0942FB7] = { "霍克与立德.38", "史密斯&韦森M10 .38" },
+    [0x796A1F2A] = { "霍克与立德摩根", "史密斯&韦森M29" },
+    [0xA96D4140] = { "天蝎座阿库鲁斯", "陶鲁斯狂暴公牛" },
+    [0x40C2BFB8] = { "沃瑟姆WCR1", "鲁格LCR" },
+    [0x78F78BAD] = { "AdB PD-90", "P90" },
+    [0x5EA6E528] = { "BZI瓦特拉", "CZ蝎式EVO 3" },
+    [0x3B209582] = { "迪弗科技DSG", "维克托" },
+    [0x42A2194A] = { "施拉姆DW-9", "西格绍尔MPX" },
+    [0x9B877501] = { "冯·伏厄VF5", "MP5" },
+    [0xEDDA1BF8] = { "冯·伏厄VF5C", "MP5K" },
+    [0x241C85A2] = { "沃瑟姆W-10", "鲁格MP9" },
+    [0x817F229B] = { "掌武9型", "TEC-9" },
+    [0xD20C3144] = { "AdB FRA", "FAL" },
+    [0x298D4E30] = { "公爵556", "M4A1" },
+    [0x1CDD313E] = { "希林格异教徒", "斯普林菲尔德Hellion" },
+    [0x01B42DD9] = { "科兹洛夫雌鹿", "AK Draco" },
+    [0x5DD5E66D] = { "科兹洛夫KZ-59", "AK-47" },
+    [0xB371B958] = { "冯·伏厄VF-G1", "G36C" },
+    [0xE685E32F] = { "霍克与立德调停者", "史密斯&韦森M&P FPC" },
+    [0xACBF3E81] = { "希林格M306", "斯普林菲尔德M1A" },
+    [0xCF339C0D] = { "希林格M306 TMR", "斯普林菲尔德M21" },
+    [0x77080F3E] = { "沃瑟姆W-14", "鲁格Mini-14" },
+    [0x5694B416] = { "沃瑟姆W-22", "鲁格10/22" },
+    [0x73C0E6BD] = { "福穹金雀花425", "雷明顿TAC-14" },
+    [0xF238661C] = { "福穹莫兰德850", "雷明顿870" },
+    [0x2E40179C] = { "吉拉迪AZ1200", "伯莱塔1301" },
+    [0xA4C51AAE] = { "吉拉迪超级400", "伯莱塔A400" },
+    [0x218CBD7D] = { "吉拉迪维罗", "伯奈利M4短型" },
+    [0x8A47693C] = { "古德温爆射管12", "SPAS-12" },
+    [0x62315124] = { "科兹洛夫KVGA-12", "赛加-12" },
+    [0x6EE185AC] = { "梅森与基恩远射", "勃朗宁Citori" },
+    [0xDD26FA33] = { "梅森与基恩短管", "勃朗宁Citori短管" },
+    [0x3A7F4DE1] = { "舒兹伯利漂泊者", "温彻斯特M21" },
+    [0xF6A49C8C] = { "舒兹伯利流浪汉", "温彻斯特M21短管" },
+    [0xF6F083A9] = { "美景FF-50", "巴雷特M82" },
+    [0x2F824957] = { "美景FF-SR", "巴雷特MRAD" },
+    [0x13A8DC79] = { "福穹莱尔德350", "雷明顿700" },
+    [0x3DB03763] = { "舒兹伯利SM-69", "温彻斯特M70" },
+    [0xC4E9D4ED] = { "舒兹伯利SMS-01", "温彻斯特XPR" },
+    [0xD1882243] = { "AdB M350", "M249" },
+    [0xF2FB85F4] = { "古德温LMG 6", "M60E6" },
+    [0x7115D13A] = { "迪弗科技GLR40", "米尔科MGL" },
+    [0x1FEF3CBD] = { "豪纳斯H-AT", "M72 LAW" },
+    [0x9A605B86] = { "希林格爆破者", "M79" },
+    [0xF591E1D5] = { "线圈电击枪", "泰瑟X26" },
+}
+
 -- The Brand line on the gun info card. The game has one text per brand, so two makers can share a line.
 local BRANDS = {
     -- { text code, brand in the game, real brand }
@@ -96,6 +159,32 @@ local BRANDS = {
     { 0x0EF7F5B4, "Coil", "TASER" },
 }
 
+-- Simplified Chinese brand line, keyed by the same text code as BRANDS.
+local ZH_BRANDS = {
+    -- { text code, brand in the Chinese game, real brand in Chinese }
+    [0x2F756162] = { "公爵", "柯尔特" },
+    [0x06A216BD] = { "美景军火", "巴雷特/马格南研究" },
+    [0x3AA9EF96] = { "吉拉迪", "伯莱塔" },
+    [0x247975D7] = { "克洛泽", "格洛克" },
+    [0xF0322204] = { "施拉姆", "西格绍尔" },
+    [0xE1FD32E0] = { "天蝎座", "陶鲁斯" },
+    [0xC46868A4] = { "霍克与立德", "史密斯&韦森" },
+    [0x2E304DF6] = { "沃瑟姆", "鲁格" },
+    [0x61C6EF2D] = { "比利时军械库", "FN" },
+    [0x848F20FB] = { "波西米亚武器工业", "CZ" },
+    [0xCC393D09] = { "迪弗科技", "KRISS/米尔科" },
+    [0xF52B6B10] = { "冯·伏厄", "HK" },
+    [0xE39FFE2C] = { "掌武", "Intratec" },
+    [0x9DCF0EA2] = { "希林格", "斯普林菲尔德军械" },
+    [0xC856ABDF] = { "科兹洛夫", "卡拉什尼科夫" },
+    [0x322939ED] = { "福穹", "雷明顿" },
+    [0x7C9988A1] = { "古德温", "弗兰基/美国军械" },
+    [0x49B20F3C] = { "梅森与基恩", "勃朗宁" },
+    [0xF8F8C23C] = { "舒兹伯利", "温彻斯特" },
+    [0xE62BE403] = { "豪纳斯工业", "诺阿莫" },
+    [0x0EF7F5B4] = { "旋风", "泰瑟" },
+}
+
 local RETRY_SECONDS = 10
 local MAX_ROUNDS = 6
 
@@ -105,10 +194,50 @@ local function log(text)
     vise.log("[Real Guns] " .. text)
 end
 
--- Compare without capitals, spaces or punctuation.
+-- Compare without capitals, spaces or punctuation. Non-ASCII bytes (Chinese) are kept.
+local PLAIN_STRIP = "[^%w" .. string.char(128) .. "-" .. string.char(255) .. "]"
+
 local function plain(text)
+    return (string.gsub(string.lower(text), PLAIN_STRIP, ""))
+end
+
+-- ASCII-only comparison, like the first version of this script.
+local function ascii_plain(text)
     return (string.gsub(string.lower(text), "[^%w]", ""))
 end
+
+local function has_chinese(text)
+    for i = 1, #text do
+        local byte = string.byte(text, i)
+        if byte ~= nil and byte >= 228 and byte <= 233 then
+            return true
+        end
+    end
+    return false
+end
+
+-- True when both texts are the same name, whatever the capitals, spaces or punctuation.
+local function same(text, name)
+    if type(text) ~= "string" or type(name) ~= "string" then
+        return false
+    end
+    if text == name then
+        return true
+    end
+    local other = plain(name)
+    if other ~= "" and plain(text) == other then
+        return true
+    end
+    -- Names with accents, like "Bohemia Zbraň Industries", may still match as before.
+    -- Never do this for Chinese names: they would lose all their letters.
+    if not has_chinese(name) then
+        local ascii = ascii_plain(name)
+        return ascii ~= "" and ascii_plain(text) == ascii
+    end
+    return false
+end
+
+local chinese_seen = false -- the game is showing Chinese text
 
 local function read_label(hash)
     if type(hash) ~= "number" or hash == 0 then
@@ -122,6 +251,9 @@ local function read_label(hash)
     local text = string.match(buffer.tostring(out), "^[^%z]*")
     if text == nil or text == "" then
         return nil
+    end
+    if has_chinese(text) then
+        chinese_seen = true
     end
     return text
 end
@@ -184,19 +316,35 @@ local function remember()
     pcall(vise.storage.set, "labels", list)
 end
 
+-- The real name for this text, in the language the game is running in.
+local function real_name(text, gun)
+    local zh = ZH_GUNS[gun[1]]
+    if same(text, gun[2]) then
+        if chinese_seen and zh ~= nil then
+            return zh[2]
+        end
+        return gun[3]
+    end
+    if zh ~= nil and same(text, zh[1]) then
+        return zh[2]
+    end
+    return nil
+end
+
 local function try_list(gun, list, notes)
     local hit = false
     for _, entry in ipairs(list) do
         local text = read_label(entry[1])
         if text ~= nil then
             notes[#notes + 1] = string.format('%s 0x%08X "%s"', entry[2], entry[1], string.sub(text, 1, 60))
-            if plain(text) == plain(gun[2]) then
-                local ok, why = write_label(entry[1], gun[3])
+            local real = real_name(text, gun)
+            if real ~= nil then
+                local ok, why = write_label(entry[1], real)
                 if ok then
                     owned[entry[1]] = true
                     hit = true
                 else
-                    log("could not rename " .. gun[2] .. ": " .. tostring(why))
+                    log("could not rename " .. real .. ": " .. tostring(why))
                 end
             end
         end
@@ -212,25 +360,44 @@ local longer = 0
 local function long_name(text, old, new)
     -- Two brands are shortened here: "H&L Morgan Revolver", "MK Longshot Shotgun".
     text = string.match(text, "^H&L (.+)$") or string.match(text, "^MK (.+)$") or text
-    local part = old
-    while part ~= nil and part ~= "" do
-        if string.sub(text, 1, #part) == part then
-            local rest = string.sub(text, #part + 1)
-            if rest == "" or string.sub(rest, 1, 1) == " " then
-                return new .. rest
+    -- The long name often leaves the brand out ("KZ-59", "WCR1", "金雀花425"), so try
+    -- every suffix of the name that starts after a space or a non-ASCII character.
+    local best, best_len = nil, 0
+    for start = 1, #old do
+        local byte = string.byte(old, start)
+        local prev = if start > 1 then string.byte(old, start - 1) else 0
+        local starts_char = byte < 128 or byte > 191
+        local boundary = start == 1 or prev == 32 or (prev >= 128 and prev <= 191) or (byte >= 128 and prev < 128)
+        if starts_char and boundary then
+            local part = string.sub(old, start)
+            if #part > best_len and string.sub(text, 1, #part) == part then
+                local rest = string.sub(text, #part + 1)
+                local first = string.byte(rest, 1)
+                if first == nil or first == 32 or first >= 128 then
+                    best, best_len = part, #part
+                end
             end
         end
-        part = string.match(part, "^%S+%s+(.+)$")
+    end
+    if best ~= nil then
+        return new .. string.sub(text, best_len + 1)
     end
     return nil
 end
 
 local function rename_long(gun)
+    local zh = ZH_GUNS[gun[1]]
     for _, entry in ipairs(from_localization(gun[1])) do
         local text = read_label(entry[1])
         if text ~= nil and not owned[entry[1]] then
             if entry[3] == LONG_NAME then
-                local new = long_name(text, gun[2], gun[3])
+                local new = nil
+                if chinese_seen and zh ~= nil then
+                    new = long_name(text, zh[1], zh[2])
+                end
+                if new == nil then
+                    new = long_name(text, gun[2], gun[3])
+                end
                 local ok, why = false, "other text"
                 if new ~= nil then
                     ok, why = write_label(entry[1], new)
@@ -256,7 +423,12 @@ local function rename(gun, last_round)
     if hit then
         done[gun[1]] = true
         renamed = renamed + 1
-        log(gun[2] .. " -> " .. gun[3])
+        local zh = ZH_GUNS[gun[1]]
+        if chinese_seen and zh ~= nil then
+            log(zh[1] .. " -> " .. zh[2])
+        else
+            log(gun[2] .. " -> " .. gun[3])
+        end
         rename_long(gun)
     elseif last_round then
         log("not found: " .. gun[2] .. " | texts: " .. (if #notes > 0 then table.concat(notes, "; ") else "none"))
@@ -267,15 +439,24 @@ local branded = 0
 
 local function rebrand(brand, last_round)
     local text = read_label(brand[1])
-    if text ~= nil and plain(text) == plain(brand[2]) then
-        local ok, why = write_label(brand[1], brand[3])
+    local real = nil
+    if text ~= nil then
+        local zh = ZH_BRANDS[brand[1]]
+        if same(text, brand[2]) then
+            real = if chinese_seen and zh ~= nil then zh[2] else brand[3]
+        elseif zh ~= nil and same(text, zh[1]) then
+            real = zh[2]
+        end
+    end
+    if real ~= nil then
+        local ok, why = write_label(brand[1], real)
         if ok then
             owned[brand[1]] = true
             done[brand[1]] = true
             branded = branded + 1
             return
         end
-        log("could not change brand " .. brand[2] .. ": " .. tostring(why))
+        log("could not change brand " .. real .. ": " .. tostring(why))
     elseif last_round then
         log("brand not found: " .. brand[2] .. " | text: " .. tostring(text))
     end
