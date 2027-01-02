@@ -293,6 +293,23 @@ local UNIQUE = {
     { 0xFFB3151D, "9型", "TEC-9" }, -- #21 Zhang Wu Type 9
 }
 
+-- Extra text labels that carry the same gun name (hunting card "best weapon" + copies + cheat).
+-- Only a label whose current text is exactly the gun's game name is changed.
+-- { label hash, gun number (the "no" column of the tables above) }
+local EXTRA = {
+    { 0x0C1415AE, 28 }, -- PROG_ACTIVITIES_HUNTING_STAT8_VAL5 霍克与立德调停者
+    { 0x8281533F, 28 }, -- (no label) 霍克与立德调停者
+    { 0x886E0E60, 31 }, -- PROG_ACTIVITIES_HUNTING_STAT8_VAL2 沃瑟姆W-14
+    { 0x4994D721, 32 }, -- (no label) 沃瑟姆W-22
+    { 0x92AD22DE, 32 }, -- PROG_ACTIVITIES_HUNTING_STAT8_VAL3 沃瑟姆W-22
+    { 0x98D0ABAC, 34 }, -- (no label) 福穹莫兰德850
+    { 0x39FBF17D, 47 }, -- PROG_ACTIVITIES_HUNTING_STAT8_VAL4 舒兹伯利SM-69
+    { 0x3C9DFB73, 47 }, -- (no label) 舒兹伯利SM-69
+    { 0x4D6B185B, 48 }, -- PROG_ACTIVITIES_HUNTING_STAT8_VAL1 舒兹伯利SMS-01
+    { 0x01A92827, 52 }, -- (no label) 豪纳斯H-AT
+    { 0xD0D87080, 52 }, -- PROG_CHEATS_COMBAT_08 豪纳斯H-AT
+}
+
 local RETRY_SECONDS = 10
 local MAX_ROUNDS = 6
 
@@ -426,6 +443,7 @@ end
 local owned = {} -- text codes this mod changed
 local done = {}
 local unique_done = {}
+local extra_done = {}
 local renamed = 0
 
 local function remember()
@@ -476,6 +494,7 @@ end
 local LONG_NAME = 0x00DCA6E6
 local longer = 0
 local uniques, unique_longer = 0, 0
+local extras = 0
 
 -- "KZ-59 Assault Rifle" -> "AK-47 Assault Rifle". Nil when the text doesn't start with the gun's own name.
 local function long_name(text, old, new)
@@ -658,6 +677,53 @@ local function rename_unique(entry, last_round)
     return true
 end
 
+-- Extra labels (weaponspec / weaponpreset / weaponrecipe ...) that show the same gun name.
+-- Only a label whose current text is exactly the gun's game name is changed.
+local function rename_extra(entry, last_round)
+    local hash, no = entry[1], entry[2]
+    local gun = GUNS[no]
+    if gun == nil then
+        return false
+    end
+    if owned[hash] then
+        extra_done[hash] = true
+        return false
+    end
+    local text = read_label(hash)
+    if text == nil then
+        if last_round then
+            log(string.format("extra not found: 0x%08X", hash))
+        end
+        return false
+    end
+    local new = nil
+    if chinese_seen then
+        local zh = ZH_GUNS[gun[1]]
+        if zh ~= nil and same(text, zh[1]) then
+            new = zh[2]
+        end
+    else
+        if same(text, gun[2]) then
+            new = gun[3]
+        end
+    end
+    if new == nil then
+        if last_round then
+            log(string.format("extra kept: 0x%08X | %s", hash, text))
+        end
+        return false
+    end
+    local ok, why = write_label(hash, new)
+    if ok then
+        owned[hash] = true
+        extra_done[hash] = true
+        extras = extras + 1
+        return true
+    end
+    log(string.format("could not rename extra 0x%08X: %s", hash, tostring(why)))
+    return false
+end
+
 local function in_world()
     if not vise.native.available() then
         return false
@@ -688,8 +754,8 @@ local function start_over()
     for hash in pairs(owned) do
         pcall(call, "VISE::_CLEAR_TEXT_LABEL", "u32->b", hash)
     end
-    owned, done, unique_done = {}, {}, {}
-    renamed, longer, branded, uniques, unique_longer = 0, 0, 0, 0, 0
+    owned, done, unique_done, extra_done = {}, {}, {}, {}
+    renamed, longer, branded, uniques, unique_longer, extras = 0, 0, 0, 0, 0, 0
     remember()
     index, round, wait, finished = 1, 1, 0, false
 end
@@ -757,12 +823,21 @@ vise.on_tick(function(dt)
         end
         return
     end
+    local extra = EXTRA[index - #GUNS - #BRANDS - #UNIQUE]
+    if extra ~= nil then
+        index = index + 1
+        if not extra_done[extra[1]] then
+            rename_extra(extra, round == MAX_ROUNDS)
+        end
+        return
+    end
     remember()
     log(string.format("round %d: %d of %d guns have their real name, %d of %d brands, %d long names", round, renamed, #GUNS, branded, #BRANDS, longer))
     if chinese_seen then
         log(string.format("round %d: %d of %d unique weapons have their real name, %d unique long names", round, uniques, #UNIQUE, unique_longer))
     end
-    if (renamed == #GUNS and branded == #BRANDS and (not chinese_seen or uniques == #UNIQUE)) or round >= MAX_ROUNDS then
+    log(string.format("extra: %d of %d labels", extras, #EXTRA))
+    if (renamed == #GUNS and branded == #BRANDS and extras == #EXTRA and (not chinese_seen or uniques == #UNIQUE)) or round >= MAX_ROUNDS then
         finished = true
         return
     end
@@ -771,3 +846,4 @@ end)
 
 log("loaded: " .. #GUNS .. " guns on the list")
 log("loaded: " .. #UNIQUE .. " unique weapons on the list")
+log("loaded: " .. #EXTRA .. " extra labels on the list")
